@@ -420,9 +420,7 @@
  int mxc_epdc_waveform_init(struct mxc_epdc_fb_data *fb_data)
 --- a/include/linux/mxcfb.h
 +++ b/include/linux/mxcfb.h
-@@ -227,6 +227,25 @@
- };
- /* Halftone Pattern end */
+@@ -218,2 +218,21 @@
  
 +/* Versioned read-only Android startup contract; no panel identity or voltages. */
 +struct mxcfb_android_info {
@@ -444,8 +442,6 @@
 +#define MXCFB_GET_ANDROID_INFO _IOR('F', 0x80, struct mxcfb_android_info)
 +
  #ifdef __KERNEL__
- 
- #define EHWFAULT   901
 --- a/drivers/video/mxc/Kconfig
 +++ b/drivers/video/mxc/Kconfig
 @@ -103,6 +103,15 @@

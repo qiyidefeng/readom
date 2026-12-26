@@ -28,8 +28,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PORT = HERE.parent
-MUSL = '/home/builder/toolchains/musl-arm/bin/musl-gcc'
-READELF = '/home/builder/toolchains/aosp-arm-gcc49/bin/arm-linux-androideabi-readelf'
+sys.path.insert(0, str(HERE))
+import model                                                          # noqa: E402
+MUSL = os.environ.get('READOM_MUSL_CC', '/home/builder/toolchains/musl-arm/bin/musl-gcc')
+READELF = os.environ.get('READOM_READELF', '/home/builder/toolchains/aosp-arm-gcc49/bin/arm-linux-androideabi-readelf')
 INITRD_START = 0x84000000   # PHYS_OFFSET + 64 MiB: the module's initramfs destination
 ZSTD_FLAGS = ['-DZSTD_LEGACY_SUPPORT=0', '-DZSTD_TRACE=0', '-DZSTD_DISABLE_ASM', '-DDEBUGLEVEL=0']
 
@@ -228,7 +230,7 @@ def build_incremental(image, expect_sha256):
     return value
 
 
-def installer_inputs(a, conf, data_path, data_size):
+def installer_inputs(a, conf, data_path, data_size, profile):
     """The release the entry installs: checked against the entry, as C and blobs."""
     if not (a.screens and a.release_url and a.ca_bundle and a.zstd_archive and a.system_image):
         sys.exit('--installer needs --screens, --system-image, --release-url, --ca-bundle and --zstd-archive')
@@ -258,9 +260,10 @@ def installer_inputs(a, conf, data_path, data_size):
     # E101 names the model and firmware this build is for, and a screen that
     # named another one would send someone looking for the wrong thing. The
     # names come from the profile both sides read (boot/profiles/).
-    profile = json.loads((HERE / 'profiles/pw3-5.16.2.1.1.json').read_text())
     if screens.get('supported') != [profile['supported_zh'], profile['supported_en']]:
         sys.exit('the screens were rendered for another model: ' + str(screens.get('supported')))
+    if screens.get('model') != profile.get('model', 'pw3'):
+        sys.exit('the screens were rendered for another model layout: %s' % screens.get('model'))
     # --release-url is the directory the asset sits in; the payload's own name is
     # appended here. V65 shipped with the name given twice -- .../v65/NAME/NAME --
     # because the full file URL was passed instead. Nothing noticed: the install
@@ -330,7 +333,7 @@ def main():
     ap.add_argument('--name', required=True)
     ap.add_argument('--title', required=True)
     a = ap.parse_args()
-    if platform.node() != 'lima-pw3' or os.geteuid() == 0:
+    if os.environ.get('READOM_BUILD_LOCAL') != '1' and (platform.node() != 'lima-pw3' or os.geteuid() == 0):
         sys.exit('Run as the builder in the build VM.')
     if not re.fullmatch(r'[A-Za-z0-9._-]+\.sh', a.name) or not re.fullmatch(r'[A-Za-z0-9 ._-]+', a.title):
         sys.exit('name: ASCII file name ending in .sh; title: ASCII letters, digits, spaces')
@@ -351,6 +354,10 @@ def main():
     virtual = receipt['module_profile'] == 2
     if virtual and a.installer:
         sys.exit('a release entry installs a system image, which is the stock profile')
+    # The stock profile is the model the handoff module was built for; the
+    # virtual profile has no stock files and keeps the default names.
+    profile = model.load_model_profile(receipt.get('model', 'pw3')) if not virtual else \
+        json.loads((HERE / 'profiles/pw3-5.16.2.1.1.json').read_text())
     if (sha(module) != receipt['modules_sha256']['pw3_first_kernel'] or sha(kernel) != receipt['kernel']['sha256'] or
             sha(public) != receipt['public_initramfs']['sha256'] or cmdline != receipt['cmdline']):
         sys.exit('the module was built for another kernel, initramfs or command line')
@@ -368,7 +375,8 @@ def main():
             sys.exit('invalid --data: the path must be <directory>/data.img')
         if not 512 << 20 <= data_size <= 3072 << 20 or data_size % 4096:
             sys.exit('invalid --data: the size must be 512 MiB to 3 GiB and a whole number of 4 KiB blocks')
-    installer_blobs, release_h, installer_receipt = installer_inputs(a, conf, data_path, data_size) if a.installer else ({}, None, None)
+    installer_blobs, release_h, installer_receipt = (
+        installer_inputs(a, conf, data_path, data_size, profile) if a.installer else ({}, None, None))
     os.umask(0o022)
     out = a.output
     out.mkdir(parents=True, exist_ok=False)
@@ -394,8 +402,22 @@ def main():
     # The virtual profile says what it is doing in its own words ("FIRST KERNEL
     # CHECK", "BOOT ATTEMPT") rather than Android's, so it is the one build that
     # does not ask for PW3_ANDROID_FIRST_BOOT.
+    model_flags = ['-DREADOM_MODEL_PW2=%d' % (1 if profile.get('model') == 'pw2' else 0)]
+    if 'stock_files' in profile:
+        stock = profile['stock_files']
+        profile_macro = {'pw2': 'pw2_5_12_2_2', 'pw3': 'pw3_5_16_2_1_1'}.get(
+            profile.get('model'), 'pw3_5_16_2_1_1')
+        model_flags += [
+            '-DREADOM_DD_PROFILE=dd_%s' % profile_macro,
+            '-DREADOM_STOCK_INIT_SHA="%s"' % stock['init']['sha256'],
+            '-DREADOM_STOCK_INIT_BYTES=%d' % stock['init']['bytes'],
+            '-DREADOM_STOCK_EIPS_SHA="%s"' % stock['eips']['sha256'],
+            '-DREADOM_STOCK_EIPS_BYTES=%d' % stock['eips']['bytes'],
+            '-DREADOM_STOCK_KERNEL_RELEASE="%s"' % profile['stock_kernel_release'],
+            '-DREADOM_STOCK_KERNEL_VERSION="%s"' % profile['stock_kernel_version'],
+        ]
     command = [MUSL, '-std=gnu11', '-static', '-O2', '-Wall', '-Wextra', '-Werror',
-               '-DCHECK_PROFILE=%d' % receipt['module_profile']] + \
+               '-DCHECK_PROFILE=%d' % receipt['module_profile']] + model_flags + \
               ([] if virtual else ['-DPW3_ANDROID_FIRST_BOOT']) + [
                '-I', str(out), '-I', str(HERE / 'launcher'), '-I', str(HERE / 'handoff'), '-I', str(HERE / 'devicedata'),
                '-I', str(PORT / 'device/amazon/pw3/report'),
@@ -487,6 +509,7 @@ def main():
     script = (template.replace(title_from, '# Name: ' + a.title)
               .replace(self_from, 'SELF=/mnt/us/documents/' + a.name)
               .replace('@STOPPED_MESSAGE@', stopped)
+              .replace('@EIPS_HASH@', profile['stock_files']['eips']['sha256'])
               .replace('@LOGPREFIX@', prefix).replace('@LOGPARENT@', prefix.rsplit('/', 1)[0])
               .replace('@HELPER_HASH@', sha(helper.read_bytes())).replace('@BASE64@', encoded))
     head = script.split('\n__PW3_FIRST_KERNEL_HELPER_BASE64__\n', 1)[0]
@@ -494,6 +517,8 @@ def main():
         sys.exit('the launcher script still has a log placeholder in it')
     if '@STOPPED_MESSAGE@' in head:
         sys.exit('the launcher script still has the stopped-message placeholder in it')
+    if '@EIPS_HASH@' in head:
+        sys.exit('the launcher script still has the eips-hash placeholder in it')
     if ('\nSELF=/mnt/us/documents/' + a.name + '\n') not in head:
         sys.exit('the launcher script does not point at the name it is written under: ' + a.name)
     assert base64.b64decode(script.split('\n__PW3_FIRST_KERNEL_HELPER_BASE64__\n', 1)[1]) == helper.read_bytes()

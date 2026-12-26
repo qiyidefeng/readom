@@ -117,6 +117,11 @@ def main():
     if platform.node() != 'lima-pw3' or os.geteuid() == 0:
         sys.exit('Run as the builder in the build VM.')
     export = json.loads((a.export / 'build-result.json').read_text())
+    model = export.get('model', 'pw3')
+    if model not in ('pw3', 'pw2'):
+        sys.exit('Unsupported model in the export receipt: %r' % (model,))
+    global PRODUCT
+    PRODUCT = AOSP_OUT / 'target/product' / model
     system = a.export / 'system.raw.img'
     if sha_file(system) != export['files']['system.raw.img']['sha256']:
         sys.exit('system.raw.img is not the exported one')

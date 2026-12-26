@@ -8,6 +8,15 @@
     "firmware": "5.16.2.1.1",
     "kernel_version": "3.0.35"
   },
+  "kernel_pw2": {
+    "publisher": "Amazon",
+    "source_url": "https://kindledownloads.s3.amazonaws.com/Kindle_src_5.12.2.2_3791510038.tar.gz",
+    "member": "gplrelease/linux-3.0.35.tar.gz",
+    "member_sha256": "35d5da19b02276a6e229a2e7ff1694197a6530109fccc25d52fff158089a41ab",
+    "defconfig": "imx60_wario_defconfig",
+    "firmware": "5.12.2.2",
+    "kernel_version": "3.0.35"
+  },
   "cross_compiler": {
     "publisher": "AOSP",
     "repository": "https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9",

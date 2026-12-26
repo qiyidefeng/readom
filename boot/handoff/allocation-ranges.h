@@ -2,13 +2,16 @@
 #ifndef PWS_ALLOCATION_RANGES_H
 #define PWS_ALLOCATION_RANGES_H
 #include "pw3_plan.h"
+#ifndef TARGET_RAM_BYTES
+#define TARGET_RAM_BYTES (512u*1024u*1024u)
+#endif
 /* Exclude every byte the pinned decompressor or copy destinations may write.
  * Physical pages still come exclusively from the live kernel allocator. */
 static int pws_allocation_allowed(pw_u32 base,pw_u32 footprint_end,
         pw_u32 kernel_bytes,pw_u32 initrd_bytes,pw_u32 address,pw_u32 bytes)
 {
     struct pw_range candidate={address,bytes},reserved[3];
-    pw_u64 ram_end=(pw_u64)base+512u*1024u*1024u;
+    pw_u64 ram_end=(pw_u64)base+TARGET_RAM_BYTES;
     unsigned int i;
     if((base!=0x80000000u && base!=0x60000000u) || !bytes ||
        (address&4095u) || (bytes&4095u) || address<base ||

@@ -34,7 +34,9 @@
 
 <br>
 
-<p align="center">The demo, the download and an illustrated install guide are on the website: <b><a href="https://readom.app">readom.app</a></b><br>For now it runs on the Kindle Paperwhite 3 (7th generation) only, and the Kindle's own system stays. <a href="#other-models">Other models</a> depend on the community.</p>
+<p align="center">The demo, the download and an illustrated install guide are on the website: <b><a href="https://readom.app">readom.app</a></b><br>The upstream release supports the Kindle Paperwhite 3 (7th generation); this fork also carries a Kindle Paperwhite 2 (6th generation, 2013) port, and the Kindle's own system stays.<a href="#other-models">Other models</a> are described below.</p>
+
+> **About this PW2 fork**: this repository is a fork of [hbyxabc/readom](https://github.com/hbyxabc/readom) that adds the boot configuration, device directory, 256 MB low-memory tuning, PW2 sleep pictures and the `wificond` scan-timestamp fix for the Kindle Paperwhite 2 (6th generation, 2013, Pinot/Wario, firmware 5.12.2.2). The PW2 has been verified on real hardware to boot into Android and install the official WeRead app; system images, install packages and custom sleep pictures are built locally and are not committed to this repository. Source entry points: `config/models/pw2.config`, `boot/profiles/pw2-5.12.2.2.json` and `device/amazon/pw2/`. The upstream website, downloads and install guide still target the PW3.
 
 <br>
 
@@ -52,7 +54,7 @@ What each release changed, and how far it was verified on the device, is in full
 
 <img src="docs/img/why.webp" alt="The unicorn blows the dust off an old e-reader in a drawer, and its screen lights up" width="100%">
 
-Readom is an Android system made for the Kindle. It brings Android 8.1 (AOSP) to the Kindle Paperwhite 3, with the refresh, the interface, the keyboard and the way it installs all redone for the e-ink screen and this device's hardware. With it, a Kindle browses the web, installs Android apps and reads in the official e-ink edition of WeRead; the Kindle's own system is still there, a switch away.
+Readom is an Android system made for the Kindle. It brings Android 8.1 (AOSP) to the Kindle Paperwhite 3 (this fork also ports it to the Kindle Paperwhite 2), with the refresh, the interface, the keyboard and the way it installs all redone for the e-ink screen and this device's hardware. With it, a Kindle browses the web, installs Android apps and reads in the official e-ink edition of WeRead; the Kindle's own system is still there, a switch away.
 
 The name is Read and Freedom put together: what you read, which app you read it in, and on which device, is up to you.
 
@@ -160,7 +162,7 @@ The website has an illustrated install guide, and a way to have an AI walk you t
 
 ## Other models
 
-Readom has been verified on the Kindle Paperwhite 3 only. The maintainer has only that one, so every other model depends on people who have the device. How far each is from the PW3, going by the kernel source Amazon publishes:
+Upstream Readom has been verified on the Kindle Paperwhite 3; this fork's PW2 port has also been verified on real hardware to boot into Android and install WeRead. Other models still depend on people who have the device. How far each is from the PW3, going by the kernel source Amazon publishes:
 
 | Model | Where it stands |
 |---|---|
@@ -168,7 +170,8 @@ Readom has been verified on the Kindle Paperwhite 3 only. The maintainer has onl
 | PW4, Oasis 2, Oasis 3, Kindle 10 | One newer kernel (4.1.15) shared by all four. The kernel patches and the handover have to be redone on it, and doing that once serves all four, on better hardware. Nobody has taken it on yet |
 | Kindle 8 | Another kernel (3.10.53), and a 600×800 screen the interface has to be laid out again for |
 | PW5, PW6, Kindle 11 (2022), Colorsoft, Scribe | MediaTek chips: the display layer has to be rewritten against their driver, which is a new build rather than a port, and not something for the near term |
-| PW1, PW2, Kindle 7 | 256 MB of memory or a kernel too old for this Android; not planned |
+| **PW2 (6th generation, 2013)** | Ported in this fork, verified in QEMU and on real hardware (boots Android and installs the official WeRead app); includes a 256 MB low-memory configuration (slim system, 64 MB heap ceiling, 128 MB zram, 32 MB LMK floor), PW2 sleep pictures and the Wi-Fi scan-timestamp fix; long-term device testing and releases still need to continue |
+| PW1, Kindle 7 | 256 MB of memory or a kernel too old; this Android still does not fit, and they are not planned |
 
 A few things to say up front:
 
@@ -196,7 +199,7 @@ Readom does not flash anything. The whole system is made of these pieces:
   `system.img` and `data.img` sit on the Kindle drive, and Readom's own start program finds, checks and mounts them at boot.
 
 - **Android 8.1 (AOSP)**<br>
-  one device directory, `device/amazon/pw3/`, and a patch series for each AOSP project it changes.
+  one shared device directory, `device/amazon/pw3/`, selected for the PW2 through the product overlay in `device/amazon/pw2/`; both use the same patch series for each AOSP project.
 
 - **The e-ink display**<br>
   there is no GPU, so the interface is composed on the CPU; our own display code decides which area to refresh, with which waveform, and how 16 grey levels map, and drives the i.MX EPDC display controller directly.
@@ -213,7 +216,7 @@ The build environment and steps are in [CONTRIBUTING.en.md](CONTRIBUTING.en.md),
 
 <img src="docs/img/porting.webp" alt="The unicorn lights up a row of e-readers from different years with its horn; the ones further along are still dusty" width="100%">
 
-Readom runs on the PW3 only for now, but most of it does not depend on the model: about two in three kernel patches never touch hardware code, most of the AOSP changes carry over as they are, and the boot handover takes one configuration per model and firmware. Moving to another Kindle means redoing the kernel patches that touch hardware, one boot configuration and one device directory, then measuring everything again on the real device.
+Readom's PW3 is verified on real hardware and the PW2 is source-ported and verified in QEMU emulation, but most of it does not depend on the model: about two in three kernel patches never touch hardware code, most of the AOSP changes carry over as they are, and the boot handover takes one configuration per model and firmware. Moving to another Kindle means redoing the kernel patches that touch hardware, one boot configuration and one device directory, then measuring everything again on the real device.
 
 How far each model is from the PW3 is under [Other models](#other-models) above; what exactly it takes is in [porting to other models](docs/design/porting-to-other-models.en.md); the rules for bringing a model back into this repository are in "Porting to another model" in [CONTRIBUTING](CONTRIBUTING.en.md).
 

@@ -33,7 +33,6 @@ def main():
     if output.exists():
         raise RuntimeError('Refusing to overwrite an export')
     source = Path('/home/builder/android-src')
-    product = source / 'out/target/product/pw3'
     share = Path('/mnt/build-share')
     port = Path('/mnt/port')
     with Path('/home/builder/pw3-build/aosp-build.lock').open('a') as lock:
@@ -43,6 +42,12 @@ def main():
         job = json.loads(receipt.read_text())
         if job['state'] != 'completed' or job['exit_code'] != 0:
             raise RuntimeError('The most recent full image build did not complete')
+        # The job wrapper records the product it built. Older receipts predate
+        # the PW2 port and name no model, which is the PW3 they were for.
+        model = job.get('model', 'pw3')
+        if model not in ('pw3', 'pw2'):
+            raise RuntimeError('Unsupported model in the build receipt: %r' % (model,))
+        product = source / 'out/target/product' / model
         # When the images were built and what the build said are taken from these
         # two files, which only the job wrapper writes (run-aosp-build-job.sh). A
         # build started any other way leaves the previous job's receipt in place,
@@ -86,7 +91,10 @@ def main():
                 raise RuntimeError('Missing platform keyboard file: ' + name)
         component = source / 'vendor/amazon/pw3-hardware'
         manifest = json.loads((component / 'component-manifest.json').read_text())
-        kernel_hash = sha(share / 'android-core-kernel/build-result.json')
+        if manifest.get('model', 'pw3') != model:
+            raise RuntimeError('The image component is for another kernel model')
+        kernel_share = 'android-core-kernel' if model == 'pw3' else 'android-core-kernel-' + model
+        kernel_hash = sha(share / kernel_share / 'build-result.json')
         if manifest['build_receipt_sha256'] != kernel_hash:
             raise RuntimeError('The image component uses a different kernel build')
         spec = importlib.util.spec_from_file_location(
@@ -113,14 +121,20 @@ def main():
                                    + relative + '\n  ' + '\n  '.join(problems))
             patches[relative] = recorded
         device_files = {}
-        for path in sorted((port / 'device/amazon/pw3').rglob('*')):
-            if path.is_file():
-                relative = path.relative_to(port / 'device/amazon/pw3')
-                digest = sha(path)
-                copied = source / 'device/amazon/pw3' / relative
-                if not copied.is_file() or sha(copied) != digest:
-                    raise RuntimeError('Device sources changed since synchronization: ' + str(relative))
-                device_files[str(relative)] = digest
+        for device in ('pw3', 'pw2'):
+            for path in sorted((port / 'device/amazon' / device).rglob('*')):
+                if path.is_file():
+                    relative = path.relative_to(port / 'device/amazon' / device)
+                    digest = sha(path)
+                    copied = source / 'device/amazon' / device / relative
+                    if not copied.is_file() or sha(copied) != digest:
+                        raise RuntimeError('Device sources changed since synchronization: '
+                                           + str(relative))
+                    # Keep the pw3 keys as they have always been; the pw2
+                    # overlay's files are named with their full relative path
+                    # so BoardConfig.mk of one model cannot replace the other.
+                    key = str(relative) if device == 'pw3' else 'device/amazon/%s/%s' % (device, relative)
+                    device_files[key] = digest
         output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='.pw3-image-export-', dir=output.parent) as temp:
             stage = Path(temp) / 'images'
@@ -166,7 +180,7 @@ def main():
             for path in boot_files:
                 boot_image.update(('%s %s\n' % (path.name, sha(path))).encode())
             result = {
-                'schema': 1, 'built_utc': job['recorded_utc'], 'build_completed': True,
+                'schema': 1, 'model': model, 'built_utc': job['recorded_utc'], 'build_completed': True,
                 'build_log_sha256': sha(share / 'logs/aosp-system-build.log'),
                 'kernel_receipt_sha256': kernel_hash, 'files': records,
                 'boot_image': {'files': len(boot_files), 'sha256': boot_image.hexdigest()},
@@ -188,8 +202,8 @@ def main():
                 # number (ro.build.display.id). It is the only release name any
                 # file in the image carries, and the one a reader can read out.
                 'build_version': job.get('build_version'),
-                'scope': 'AOSP pw3-%s files; not installable firmware or a device boot'
-                         % (job.get('variant') or 'userdebug'),
+                'scope': 'AOSP %s-%s files; not installable firmware or a device boot'
+                         % (model, job.get('variant') or 'userdebug'),
                 'private_firmware_injected': False, 'ramdisk_structure_verified': True,
                 'aosp_patches': patches,
                 'device_source_sha256': device_files,

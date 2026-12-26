@@ -50,15 +50,34 @@
 #include <linux/i2c.h>
 #include <linux/i2c-dev.h>
 #include "cpu-probe.h"
+#ifndef READOM_MODEL_PW2
+#define READOM_MODEL_PW2 0
+#endif
+/* Both generated headers use the shared PW3_START_* / pw3_start_runs names;
+ * the model picks which panel layout was rasterised. */
+#if READOM_MODEL_PW2
+#include "start-picture-pw2.h"
+#else
 #include "start-picture.h"
+#endif
 
 #ifndef KERNEL_RELEASE /* overridden only for the emulator self-test */
+#if READOM_MODEL_PW2
+#define KERNEL_RELEASE "3.0.35-lab126-pw2-android81"
+#else
 #define KERNEL_RELEASE "3.0.35-lab126-pw3-android81"
+#endif
 #endif
 #define REAL_ENTRY "/pw3-testfile-init.real"
 #define REAL_ARGV0 "/pw3-testfile-init"
 #define MODULE_FILE "/pw3-handoff/mxc_epdc_fb.ko"
+#ifndef FIRMWARE_FILE
+#if READOM_MODEL_PW2
+#define FIRMWARE_FILE "/firmware/image/epdc/pw2/waveform.pw2.gz"
+#else
 #define FIRMWARE_FILE "/firmware/image/epdc/pw3/waveform.pw3.gz"
+#endif
+#endif
 #define STATUS_FILE "/pw3-handoff/status.txt"
 
 /* ---- Lab126 framebuffer ABI (include/linux/mxcfb.h, 5.16.2.1.1) ---- */

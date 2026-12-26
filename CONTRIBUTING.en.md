@@ -51,6 +51,7 @@ options from the environment only:
 
 | Variable | Default | When it has to be given |
 |---|---|---|
+| `PW3_KERNEL_MODEL` | `pw3` | Set to `pw2` to select the Kindle Paperwhite 2 (256 MB low-memory configuration) in the kernel build, the AOSP product (`device/amazon/pw2`) and the boot/export scripts. Pass the same value to `build-kernel.sh`, `run-aosp-build-job.sh` and `boot/build_entry.py` |
 | `PW3_AOSP_INSTALLCLEAN` | `0` | Must be `1` after any `.mk` under `device/amazon/pw3` changed: a module that no longer installs would leave its file in the staging tree and the image would carry it. Without it, a build whose `.mk` files changed stops before entering the chroot |
 | `PW3_BUILD_VARIANT` | `userdebug` | `user` for a release |
 | `PW3_RELEASE_KEY_DIR` | none | Required for a `user` build: a path as the build chroot sees it, never inside the source tree or the shared build directory |
@@ -59,6 +60,13 @@ options from the environment only:
 
 Not done yet: a build reproducible in one command, and building on a Linux
 host.
+
+A PW2 build puts `PW3_KERNEL_MODEL=pw2` in the environment: the kernel is built
+from the 5.12.2.2 source archive into `android-core-kernel-pw2`, the AOSP
+product is `pw2-userdebug`/`pw2-user`, and the low-memory properties, 128 MB zram
+and LMK floor are selected by that variable in the shared `device/amazon/pw3/`
+tree. The PW2 is verified in QEMU emulation only; real-hardware verification
+has not been done.
 
 ## Tests
 

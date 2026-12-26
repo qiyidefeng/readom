@@ -7,6 +7,7 @@ static const struct fs_path_config android_device_files[] = {
     { 0600, AID_ROOT, AID_ROOT, 0, "system/vendor/firmware/ath6k/AR6003/hw2.1.1/board.bin" },
     { 0600, AID_ROOT, AID_ROOT, 0, "system/vendor/firmware/ath6k/AR6003/hw2.1.1/fw-4.bin" },
     { 0600, AID_ROOT, AID_ROOT, 0, "system/vendor/firmware/epdc/pw3/waveform.pw3.gz" },
+    { 0600, AID_ROOT, AID_ROOT, 0, "system/vendor/firmware/epdc/pw2/waveform.pw2.gz" },
 };
 static const struct fs_path_config android_device_dirs[] = {
     { 0700, AID_ROOT, AID_ROOT, 0, "system/vendor/firmware/ath6k" },
@@ -14,4 +15,5 @@ static const struct fs_path_config android_device_dirs[] = {
     { 0700, AID_ROOT, AID_ROOT, 0, "system/vendor/firmware/ath6k/AR6003/hw2.1.1" },
     { 0700, AID_ROOT, AID_ROOT, 0, "system/vendor/firmware/epdc" },
     { 0700, AID_ROOT, AID_ROOT, 0, "system/vendor/firmware/epdc/pw3" },
+    { 0700, AID_ROOT, AID_ROOT, 0, "system/vendor/firmware/epdc/pw2" },
 };

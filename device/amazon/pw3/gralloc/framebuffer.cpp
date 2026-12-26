@@ -8,6 +8,7 @@
 #include "../epdc/Panel.h"
 #include "../epdc/Luma.h"
 #include "../epdc/EpdcAbi.h"
+#include "../epdc/DeviceModel.h"
 #include "../epdc/EpdcContract.h"
 #include "../epdc/Dither.h"
 #include "../epdc/Picture.h"
@@ -383,7 +384,7 @@ bool placeSleepLine(pw3::SleepText* text, bool chinese, int width, int height) {
     // either the image is wrong or something refused the read, and neither
     // should be invisible. Said once per process: this runs on every sleep.
     static bool complained = false;
-    if (!text->load("/system/usr/share/pw3/sleep-glyphs.pgm", "/system/usr/share/pw3/sleep-glyphs.txt")) {
+    if (!text->load(READOM_SLEEP_DIR "/sleep-glyphs.pgm", READOM_SLEEP_DIR "/sleep-glyphs.txt")) {
         if (!complained) {
             complained = true;
             ALOGW("sleep line: the glyph strip or its index could not be loaded (%s); the "
@@ -416,7 +417,7 @@ void opsSleep(framebuffer_device_t* api) {
     d->asleep = true;
     d->recover = false;
     const bool chinese = chineseSystem();
-    FILE* picture = pw3::openPicture(chinese ? "/system/usr/share/pw3/sleep-zh.pgm" : "/system/usr/share/pw3/sleep-en.pgm",
+    FILE* picture = pw3::openPicture(chinese ? READOM_SLEEP_DIR "/sleep-zh.pgm" : READOM_SLEEP_DIR "/sleep-en.pgm",
                                                                d->panel->width(), d->panel->height());
     if (!picture) {
         ALOGE("Sleep picture could not be opened");
@@ -559,8 +560,8 @@ int fb_device_open(const hw_module_t* module, const char* name, hw_device_t** ou
     const_cast<uint32_t&>(d->api.height) = d->screen.yres;
     const_cast<int&>(d->api.stride) = d->screen.xres;
     const_cast<int&>(d->api.format) = HAL_PIXEL_FORMAT_RGBX_8888;
-    const_cast<float&>(d->api.xdpi) = 300;
-    const_cast<float&>(d->api.ydpi) = 300;
+    const_cast<float&>(d->api.xdpi) = READOM_PANEL_DPI;
+    const_cast<float&>(d->api.ydpi) = READOM_PANEL_DPI;
     // Framework scheduling rate, not the physical e-paper refresh rate.
     const_cast<float&>(d->api.fps) = 30;
     const_cast<int&>(d->api.minSwapInterval) = 1;

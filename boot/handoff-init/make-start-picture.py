@@ -32,6 +32,7 @@ Usage: make-start-picture.py (--write [--output DIR] | --check) [--preview PNG]
                              --latin-title-font Roboto-Medium.ttf
 """
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -41,7 +42,13 @@ sys.path.insert(0, str(HERE.parents[1] / 'installer/screens'))
 import render_screens as rs                                   # noqa: E402
 from PIL import Image                                         # noqa: E402
 
-HEADER = HERE / 'start-picture.h'
+HEADERS = {
+    'pw3': HERE / 'start-picture.h',
+    'pw2': HERE / 'start-picture-pw2.h',
+}
+# Shared symbol names in both generated headers: the handoff program is one
+# binary source for both models and includes the matching header at build time.
+HEADER = HEADERS['pw3']
 # The panel shows sixteen levels (0, 17, ... 255): quantising here rather than
 # leaving it to the EPDC is what makes the encoding short, and changes nothing
 # that reaches the eye.
@@ -124,27 +131,34 @@ def main():
     what.add_argument('--write', action='store_true', help='write %s' % HEADER.name)
     what.add_argument('--check', action='store_true', help='compare it with what the fonts give now')
     ap.add_argument('--output', type=Path, default=HERE, help='where --write puts it (default: beside this script)')
+    ap.add_argument('--model', choices=sorted(HEADERS),
+                    default=os.environ.get('PW3_KERNEL_MODEL', 'pw3'),
+                    help='panel layout and target header (default: PW3_KERNEL_MODEL or pw3)')
     ap.add_argument('--preview', type=Path)
     for name in ['cjk-font', 'latin-font', 'latin-title-font']:
         ap.add_argument('--' + name, type=Path, required=True)
     a = ap.parse_args()
+    if a.model not in rs.LAYOUTS:
+        raise SystemExit('no screen layout for model %s' % a.model)
+    rs.configure(a.model)
+    header_path = HEADERS[a.model]
     image = picture(a)
     encoded = runs(quantised(image))
     text = header(image, encoded)
     if a.preview:
         preview(image, a.preview)
     if a.check:
-        if not HEADER.exists():
-            raise SystemExit('%s is missing; run --write' % HEADER)
-        if HEADER.read_text() != text:
-            was = re.search(r'rasterised by Pillow (\S+)', HEADER.read_text())
+        if not header_path.exists():
+            raise SystemExit('%s is missing; run --write' % header_path)
+        if header_path.read_text() != text:
+            was = re.search(r'rasterised by Pillow (\S+)', header_path.read_text())
             raise SystemExit('%s is not what these fonts and this layout give; run --write.'
                              ' This is Pillow %s and the file was written with Pillow %s.'
-                             % (HEADER, Image.__version__, was.group(1) if was else 'unrecorded'))
-        print('%s: %d x %d, %d runs, up to date' % (HEADER.name, image.width, image.height,
+                             % (header_path, Image.__version__, was.group(1) if was else 'unrecorded'))
+        print('%s: %d x %d, %d runs, up to date' % (header_path.name, image.width, image.height,
                                                     len(encoded) // 2))
         return
-    written = a.output / HEADER.name
+    written = a.output / header_path.name
     written.write_text(text)
     print('%s: %d x %d, %d runs, %d bytes of runs' % (written, image.width, image.height,
                                                       len(encoded) // 2, len(encoded)))

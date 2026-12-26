@@ -4,7 +4,7 @@ LOCAL_MODULE := pw3-testfile-init
 LOCAL_CLANG := true
 LOCAL_MODULE_TAGS := optional
 LOCAL_SRC_FILES := PreInit.c
-LOCAL_CFLAGS := -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -D_FILE_OFFSET_BITS=64
+LOCAL_CFLAGS := -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -D_FILE_OFFSET_BITS=64 $(if $(filter pw2,$(READOM_DEVICE_MODEL)),-DREADOM_MODEL_PW2=1,-DREADOM_MODEL_PW2=0)
 LOCAL_FORCE_STATIC_EXECUTABLE := true
 LOCAL_STATIC_LIBRARIES := libcrypto libc
 LOCAL_SHARED_LIBRARIES :=

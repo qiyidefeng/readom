@@ -78,7 +78,7 @@ static int native_prepare(struct store *s)
 #endif
     memcpy(control,pw3_transition_start,blob);p=(void *)((u8 *)control+param);memset(p,0,sizeof(*p));
     p->list=owned_phys(s,s->list_first);p->entry=destination(0);p->machine=TARGET_MACHINE;p->atags=destination(1);
-    p->ram_start=PHYS_OFFSET;p->ram_end=PHYS_OFFSET+512u*1024u*1024u;
+    p->ram_start=PHYS_OFFSET;p->ram_end=PHYS_OFFSET+TARGET_RAM_BYTES;
     p->budget=s->list_entries;p->control=owned_phys(s,s->control_first);p->nr_segments=PWS_SLOTS;p->expected_pages=s->control_first;
     for(i=0;i<PWS_SLOTS;i++){p->segments[i].start=destination(i);p->segments[i].end=destination(i)+s->slot[i].pages*PAGE_SIZE;}
     memset(&native_backend,0,sizeof(native_backend));
@@ -163,7 +163,7 @@ static int native_core_suspend(void)
     if(native_commit && (!okay || native_report.suspend_samples!=1)) {native_report.callback_rejected=1;rc=-EBUSY;goto out;}
     __asm__ volatile("mrc p15,0,%0,c2,c0,0":"=r"(ttbr));
     __asm__ volatile("mrc p15,0,%0,c2,c0,2":"=r"(ttbcr));
-    if(ttbcr || (ttbr&~16383u)<PHYS_OFFSET || (ttbr&~16383u)>PHYS_OFFSET+512u*1024u*1024u-16384u){rc=-EOPNOTSUPP;goto out;}
+    if(ttbcr || (ttbr&~16383u)<PHYS_OFFSET || (ttbr&~16383u)>PHYS_OFFSET+TARGET_RAM_BYTES-16384u){rc=-EOPNOTSUPP;goto out;}
     native_backend.original=phys_to_virt(ttbr&~16383u);pgd=(u32 *)native_backend.private;
     for(i=IDENTITY_SECTIONS;i<4096;i++)pgd[i]=native_backend.original[i];
     native_backend.expected_thread_info=(u32)task_thread_info(native_owner);

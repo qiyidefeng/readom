@@ -19,6 +19,21 @@ import tempfile
 HERE=Path(__file__).resolve().parent
 EXPECTED_RECEIPT='3bac300307b47c301b62cc1b83259965f5a66467ce49290ee9e307be004f7fce'
 SOURCE_SHA='fa89453deb9947700cbebde2e840230e69969549be2116a0a72331ac5d2fe6c9'
+# The model chooses both the pinned Amazon source archive and the facts about
+# the machine that its kernel configuration must carry. A PW2 receipt cannot
+# be exported as a PW3 component, nor the other way round.
+MODELS={
+ 'pw3':{'source_sha':SOURCE_SHA,'lock':'kernel',
+        'config':{'CONFIG_ARCH_MMAP_RND_BITS':'16',
+                  'CONFIG_LOCALVERSION':'"-lab126-pw3-android81"'},
+        'waveform':'epdc/pw3/waveform.pw3.gz'},
+ 'pw2':{'source_sha':'35d5da19b02276a6e229a2e7ff1694197a6530109fccc25d52fff158089a41ab',
+        'lock':'kernel_pw2',
+        'config':{'CONFIG_ARCH_MMAP_RND_BITS':'16',
+                  'CONFIG_LAB126_ANDROID_EPDC_FIRMWARE_NAME':'"epdc/pw2/waveform.pw2.gz"',
+                  'CONFIG_LOCALVERSION':'"-lab126-pw2-android81"'},
+        'waveform':'epdc/pw2/waveform.pw2.gz'},
+}
 MODULES={
  'cyttsp4_core':'kernel/drivers/input/touchscreen/cyttsp4_core.ko',
  'cyttsp4_i2c':'kernel/drivers/input/touchscreen/cyttsp4_i2c.ko',
@@ -86,8 +101,11 @@ def elf(data):
 def checked_build(root,expected_receipt_sha256=EXPECTED_RECEIPT):
     root=Path(root); receipt=(root/'build-result.json').read_bytes(); record=json.loads(receipt)
     if sha(receipt)!=expected_receipt_sha256: fail('Build receipt differs from the explicitly selected kernel build')
+    model=record.get('model','pw3')
+    if model not in MODELS: fail('Unsupported kernel model in build receipt')
+    facts=MODELS[model]
     if record.get('profile')!='android-core' or record.get('kcflags')!='-fno-pic -fno-pie' or \
-       record.get('source_lock',{}).get('kernel',{}).get('member_sha256')!=SOURCE_SHA:
+       record.get('source_lock',{}).get(facts['lock'],{}).get('member_sha256')!=facts['source_sha']:
         fail('Build is not the pinned Amazon Android kernel')
     artifacts={}
     for name in ('kernel.config','kernel.release','modules.tar.gz','Module.symvers','module-relocations.json','zImage'):
@@ -101,6 +119,8 @@ def checked_build(root,expected_receipt_sha256=EXPECTED_RECEIPT):
         if n: config[n[1]]='n'
     for name,value in CONFIG.items():
         if config.get(name,'n')!=value: fail('USB configuration mismatch: '+name)
+    for name,value in facts['config'].items():
+        if config.get(name,'n')!=value: fail('Model configuration mismatch: '+name)
     release=artifacts['kernel.release'].decode().strip()
     if not re.fullmatch(r'[A-Za-z0-9_.+\-]+',release): fail('Invalid kernel release')
     prefix='lib/modules/'+release+'/'
@@ -152,8 +172,9 @@ def checked_build(root,expected_receipt_sha256=EXPECTED_RECEIPT):
     proof={'receipt_sha256':sha(receipt),'patch_count':len(record.get('patches',{})),
         'patches':record.get('patches',{}),'kernel_release':release,
         'artifacts':{n:{'bytes':len(d),'sha256':sha(d)} for n,d in artifacts.items()},
-        'source':record['source_lock']['kernel'],'cross_compiler':record['source_lock']['cross_compiler'],
+        'source':record['source_lock'][MODELS[model]['lock']],'cross_compiler':record['source_lock']['cross_compiler'],
         'modules':metadata}
+    proof['model']=model
     return modules,proof
 
 def module_package(name):
@@ -195,12 +216,12 @@ PRODUCT_PACKAGES += pw3-usb-check '''+' '.join(module_package(n) for n in sorted
 PRODUCT_COPY_FILES += \\
 '''+ ' \\\n'.join('    $(PW3_USB_COMPONENT_ROOT)/'+str(p.relative_to(stage))+':$(TARGET_COPY_OUT_VENDOR)/'+str(p.relative_to(stage/'vendor')) for p in copies)+'\n')
         (stage/'build-verification.json').write_text(json.dumps(proof,indent=2)+'\n')
-        manifest={'schema':1,'private':False,'contains_private_firmware':False,'contains_keys':False,
+        manifest={'schema':1,'model':proof['model'],'private':False,'contains_private_firmware':False,'contains_keys':False,
             'bootable_bundle':False,'device_runtime_verified':False,'build_receipt_sha256':proof['receipt_sha256'],
             'usb_load_order':['fsl_otg_arc','arcotg_udc','g_android'],
             'boot_order_groups':[['cyttsp4_core','cyttsp4_i2c','cyttsp4_mt_b','cfg80211'],['mxc_epdc_fb']],
             'wifi_load':'ath6kl_sdio only when explicitly requested by wificond',
-            'private_firmware_installation_required':['ath6k/AR6003/hw2.1.1/board.bin','ath6k/AR6003/hw2.1.1/fw-4.bin','epdc/pw3/waveform.pw3.gz'],
+            'private_firmware_installation_required':['ath6k/AR6003/hw2.1.1/board.bin','ath6k/AR6003/hw2.1.1/fw-4.bin',MODELS[proof['model']]['waveform']],
             'runtime_dependencies':[{'consumer':'arcotg_udc','provider':'fsl_otg_arc','reason':'otg_get_transceiver requires registered OTG platform driver'}],
             'usb_default':'every boot: MTP; adb only when Android turns it on (developer options), with authentication',
             'serial':'16 bytes from urandom once per device, hex encoded, kept in persist.pw3.usb.serial; no factory ID, not an authentication secret',

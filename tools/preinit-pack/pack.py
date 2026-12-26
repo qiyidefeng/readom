@@ -193,10 +193,14 @@ def verify_ramdisk_fstab(entries: list[Entry]) -> None:
             ['tmpfs', '/cache', 'tmpfs', 'nosuid,nodev,size=16m', 'notrim'],
         ],
         # Swap in RAM only (zram): no storage device may be named here.
+        # PW3: 256 MB (half its 512 MB); PW2: 128 MB (half its 256 MB).
         'fstab.pw3-swap': [
             ['/dev/block/zram0', 'none', 'swap', 'defaults', 'zramsize=268435456,max_comp_streams=-1'],
         ],
     }
+    swap_pw2 = [
+        ['/dev/block/zram0', 'none', 'swap', 'defaults', 'zramsize=134217728,max_comp_streams=-1'],
+    ]
     for entry in entries:
         if not PurePosixPath(entry.name).name.startswith('fstab'):
             continue
@@ -210,7 +214,11 @@ def verify_ramdisk_fstab(entries: list[Entry]) -> None:
         except UnicodeDecodeError as error:
             raise Invalid('ramdisk fstab must be ASCII') from error
         records = [line.split() for line in lines if line.strip() and not line.lstrip().startswith('#')]
-        require(records == expected[entry.name], 'ramdisk fstab differs from reviewed profile metadata')
+        if entry.name == 'fstab.pw3-swap':
+            require(records in (expected[entry.name], swap_pw2),
+                    'ramdisk fstab differs from reviewed profile metadata')
+        else:
+            require(records == expected[entry.name], 'ramdisk fstab differs from reviewed profile metadata')
 
 def verify_ramdisk(entries: list[Entry]) -> dict:
     files={e.name:e for e in entries}

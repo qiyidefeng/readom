@@ -12,6 +12,12 @@ started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 # stops being installed leaves its file behind, and the image carries it.
 variant=${PW3_BUILD_VARIANT:-userdebug}
 installclean=${PW3_AOSP_INSTALLCLEAN:-0}
+# Which Kindle this build is for. It selects the product directory lunch
+# produces (pw3 under out/target/product/pw3, pw2 under .../pw2) and is
+# recorded in the receipt so the export reads the same product.
+model=${PW3_KERNEL_MODEL:-pw3}
+case "$model" in pw3|pw2) ;; *) echo "Unknown kernel model: $model" >&2; exit 2 ;; esac
+export PW3_KERNEL_MODEL="$model"
 # Fixed here rather than left to the build, so that the receipt can say which
 # value the image was stamped with and a rebuild can be given the same one.
 # What it settles is ro.build.date.utc and the fingerprint, not the container:
@@ -26,20 +32,20 @@ export PW3_BUILD_DATETIME="$build_datetime"
 # reporting a problem reads out this one line.
 build_version=${PW3_BUILD_VERSION:-}
 export PW3_BUILD_VERSION="$build_version"
-PRODUCT=/home/builder/android-src/out/target/product/pw3
+PRODUCT=/home/builder/android-src/out/target/product/$model
 # The images this build made, named by their contents. A time cannot say which
 # build an image came from: output trees are swapped by renaming and restored
 # from copies, both of which keep an image's timestamp, so a receipt newer than
 # the files it finds is no evidence that it is their receipt. These hashes are,
 # and the export refuses anything else.
 record() {
-  python3 - "$RECEIPT" "$started" "$1" "$2" "$variant" "$installclean" "${3:-}" "${4:-}" "$build_datetime" "$build_version" <<'PY'
+  python3 - "$RECEIPT" "$started" "$1" "$2" "$variant" "$installclean" "${3:-}" "${4:-}" "$build_datetime" "$build_version" "$model" <<'PY'
 import json,os,sys,tempfile,time
 from pathlib import Path
 p=Path(sys.argv[1]);fd,tmp=tempfile.mkstemp(prefix='.build-job-',dir=p.parent)
 images={n:h for n,h in (('system.img',sys.argv[7]),('ramdisk.img',sys.argv[8])) if h}
 with os.fdopen(fd,'w') as f:
- json.dump({'schema':5,'started_utc':sys.argv[2],'recorded_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'state':sys.argv[3],'exit_code':None if sys.argv[4]=='none' else int(sys.argv[4]),'variant':sys.argv[5],'installclean':sys.argv[6]=='1','build_datetime':int(sys.argv[9]),'build_version':sys.argv[10] or None,'images':images,'systemd_unit':'pw3-aosp-system.service','device_access':False},f,indent=2);f.write('\n');f.flush();os.fsync(f.fileno())
+ json.dump({'schema':5,'model':sys.argv[11],'started_utc':sys.argv[2],'recorded_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'state':sys.argv[3],'exit_code':None if sys.argv[4]=='none' else int(sys.argv[4]),'variant':sys.argv[5],'installclean':sys.argv[6]=='1','build_datetime':int(sys.argv[9]),'build_version':sys.argv[10] or None,'images':images,'systemd_unit':'pw3-aosp-system.service','device_access':False},f,indent=2);f.write('\n');f.flush();os.fsync(f.fileno())
 os.replace(tmp,p)
 PY
 }

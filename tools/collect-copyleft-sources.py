@@ -52,6 +52,13 @@ PORT = Path(__file__).resolve().parents[1]
 REPOSITORY_PATH = 'device/amazon/pw3'
 KERNEL_COMPONENT = 'vendor/amazon/pw3-hardware'
 KERNEL_ARCHIVE_NAME = 'linux-3.0.35-amazon-5.16.2.1.1.tar.gz'
+# The model chooses the Amazon kernel source and the product directory whose
+# modules made the image. PW3 keeps the names every earlier release used.
+MODEL_FIRMWARE = {'pw3': '5.16.2.1.1', 'pw2': '5.12.2.2'}
+
+
+def kernel_archive_name(model):
+    return 'linux-3.0.35-amazon-%s.tar.gz' % MODEL_FIRMWARE[model]
 # Licences whose terms require the source to go with the binary.
 COPYLEFT = re.compile(r'General Public Licen[cs]e|Mozilla Public Licen[cs]e|Eclipse Public Licen[cs]e'
                       r'|Common Development and Distribution Licen[cs]e|European Union Public Licen[cs]e',
@@ -103,7 +110,7 @@ def owner(directory, projects):
     return best
 
 
-def trace(blocks, modules, projects, upstreams):
+def trace(blocks, modules, projects, upstreams, product='pw3'):
     """Map each copyleft file to its source: ('aosp', project), ('kernel',) or ('repository', module)."""
     installed = {}
     for name, info in modules.items():
@@ -115,7 +122,7 @@ def trace(blocks, modules, projects, upstreams):
             if name == '/kernel':
                 sources[name] = {'licence': licence, 'sources': [('kernel',)]}
                 continue
-            found = installed.get('out/target/product/pw3' + name, [])
+            found = installed.get('out/target/product/%s' % product + name, [])
             if not found and name.endswith('.a'):  # a static library linked into some file
                 stem = name.rsplit('/', 1)[-1][:-2]
                 found = [stem] if stem in modules else []
@@ -257,7 +264,7 @@ def fetch(item, cache):
     return path
 
 
-def check_kernel(export_dir, entry_dir, kernel_build, archive):
+def check_kernel(export_dir, entry_dir, kernel_build, archive, model='pw3'):
     """That the sources about to be published are the ones every shipped kernel binary came from.
 
     The binding is the binaries themselves. It used to be the hash of the
@@ -277,10 +284,13 @@ def check_kernel(export_dir, entry_dir, kernel_build, archive):
     first, so that the files being compared are the ones the receipt describes.
     """
     lock = json.loads((PORT / 'source-lock.json').read_text())
-    if sha256(archive) != lock['kernel']['member_sha256']:
+    lock_key = 'kernel_pw2' if model == 'pw2' else 'kernel'
+    if sha256(archive) != lock[lock_key]['member_sha256']:
         raise RuntimeError('The kernel archive is not the one in source-lock.json')
     receipt = kernel_build / 'build-result.json'
     built = json.loads(receipt.read_text())
+    if built.get('model', 'pw3') != model:
+        raise RuntimeError('The kernel build is for another model')
     for name in ('zImage', 'modules.tar.gz'):
         recorded, file = built['artifacts'][name], kernel_build / name
         if file.stat().st_size != recorded['bytes'] or sha256(file) != recorded['sha256']:
@@ -313,7 +323,7 @@ def check_kernel(export_dir, entry_dir, kernel_build, archive):
             raise RuntimeError('%s is in the image and not in %s' % (path, kernel_build / 'modules.tar.gz'))
         if from_build[name] != digest:
             raise RuntimeError('%s in the image is not the one this kernel build made' % path)
-    if built['source_lock']['kernel']['member_sha256'] != lock['kernel']['member_sha256']:
+    if built['source_lock'][lock_key]['member_sha256'] != lock[lock_key]['member_sha256']:
         raise RuntimeError('The kernel build used another kernel archive')
     patches = {str(p.relative_to(PORT)): sha256(p)
                for directory in (PORT / 'patches', PORT / 'patches/android-core')
@@ -341,13 +351,14 @@ def offer_text(name, contact, offers):
     return lines
 
 
-def write_report(output, args, sources, projects, revisions, upstream_files, offers, kernel_patches):
+def write_report(output, args, sources, projects, revisions, upstream_files, offers, kernel_patches,
+                 archive_name=KERNEL_ARCHIVE_NAME):
     files = {name: {'licence': v['licence'], 'sources': [list(s) for s in v['sources']]}
              for name, v in sorted(sources.items())}
     report = {
         'schema': 1, 'release': args.name, 'repository_tag': args.tag,
         'aosp_projects': {p: revisions[p] for p in sorted(projects)},
-        'kernel': {'archive': KERNEL_ARCHIVE_NAME, 'patches_in_repository': kernel_patches},
+        'kernel': {'archive': archive_name, 'patches_in_repository': kernel_patches},
         'upstream_archives': upstream_files, 'offers': offers, 'files': files,
         'assets': {p.name: {'bytes': p.stat().st_size, 'sha256': sha256(p)}
                    for p in sorted(output.iterdir()) if p.suffix in ('.gz', '.xz')},
@@ -372,7 +383,7 @@ def write_report(output, args, sources, projects, revisions, upstream_files, off
             label = 'AOSP `%s`' % source[1]
         elif source[0] == 'kernel':
             where = '`%s` + `patches/`, `config/android-core.config`, `tools/build-kernel.sh` at tag `%s`' % (
-                KERNEL_ARCHIVE_NAME, args.tag)
+                archive_name, args.tag)
             label = 'Linux 3.0.35 (Lab126)'
         else:
             module = source[1]
@@ -396,7 +407,7 @@ def write_report(output, args, sources, projects, revisions, upstream_files, off
     lines += ['## 中文说明', '',
               '- `%s`：上表中 AOSP 项目的源码，按 manifest 的版本，打上本项目补丁，就是构建镜像时用的源码。' % aosp,
               '- `%s`：亚马逊发布的内核源码原样；本项目的内核补丁、配置和构建脚本在本仓库标签 `%s` 下。' % (
-                  KERNEL_ARCHIVE_NAME, args.tag),
+                  archive_name, args.tag),
               '- 其余压缩包：镜像里第三方应用的上游源码（`device/amazon/pw3/apps/sources.json`）。',
               '- 安装程序里另有同一个内核和交接模块 `pw3_first_kernel.ko`（`boot/handoff/`，GPL-2.0-only），'
               '源码同上；其余程序都是本仓库的代码，链接了 musl 和 zstd。']
@@ -418,9 +429,10 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--aosp', type=Path, default=Path('/home/builder/android-src'))
     parser.add_argument('--manifest', type=Path, default=PORT / 'config/aosp-8.1.0_r81-resolved.xml')
-    parser.add_argument('--kernel-build', type=Path, default=Path('/mnt/build-share/android-core-kernel'))
+    parser.add_argument('--kernel-build', type=Path,
+                        help='default: the kernel build directory of the export model')
     parser.add_argument('--kernel-archive', type=Path,
-                        default=Path('/mnt/kernel-inputs/amazon-5.16.2.1.1/linux-3.0.35.tar.gz'))
+                        help='default: the pinned kernel archive of the export model')
     parser.add_argument('--cache', type=Path, default=Path('/mnt/build-share/upstream-sources'))
     parser.add_argument('--notice', type=Path, help='notice file to use instead of the image\'s (tests)')
     args = parser.parse_args()
@@ -428,6 +440,16 @@ def main():
     if output.exists():
         raise SystemExit('Refusing to overwrite ' + str(output))
     export = json.loads((args.export / 'build-result.json').read_text())
+    model = export.get('model', 'pw3')
+    if model not in MODEL_FIRMWARE:
+        raise SystemExit('Unsupported model in the export receipt: %r' % (model,))
+    if args.kernel_build is None:
+        suffix = '' if model == 'pw3' else '-' + model
+        args.kernel_build = Path('/mnt/build-share/android-core-kernel' + suffix)
+    if args.kernel_archive is None:
+        args.kernel_archive = Path('/mnt/kernel-inputs/amazon-%s/linux-3.0.35.tar.gz'
+                                   % MODEL_FIRMWARE[model])
+    archive_name = kernel_archive_name(model)
     if args.notice:
         notice = args.notice.read_bytes()
     else:
@@ -440,7 +462,8 @@ def main():
     # gadget module g_ffs.ko, which had been renamed g_android.ko two days
     # earlier, so the file in the image belonged to no module and a rehearsal
     # stopped on it. Being told to run it first was not enough; it is checked.
-    module_info = args.aosp / 'out/target/product/pw3/module-info.json'
+    product_dir = args.aosp / 'out/target/product' / model
+    module_info = product_dir / 'module-info.json'
     if not module_info.exists():
         raise SystemExit('No %s: run "make module-info.json" in the build.' % module_info)
     # Against the image in the output tree, and by content, not against the
@@ -450,7 +473,7 @@ def main():
     # making the file itself). What has to be true is that the output tree still
     # holds the image that was exported, and that module-info.json is not older
     # than it.
-    produced = args.aosp / 'out/target/product/pw3/system.img'
+    produced = product_dir / 'system.img'
     exported = json.loads((args.export / 'build-result.json').read_text())
     if not produced.exists() or sha256(produced) != exported['files']['system.img']['sha256']:
         raise SystemExit(
@@ -465,10 +488,11 @@ def main():
     revisions = project_paths(args.manifest)
     args.upstreams = json.loads((PORT / REPOSITORY_PATH / 'apps/sources.json').read_text())['modules']
     try:
-        sources = trace(blocks, modules, revisions, args.upstreams)
+        sources = trace(blocks, modules, revisions, args.upstreams, product=model)
     except Untraceable as problem:
         raise SystemExit('Copyleft files without a known source; nothing written:\n' + str(problem))
-    kernel_patches = check_kernel(args.export, args.entry, args.kernel_build, args.kernel_archive)
+    kernel_patches = check_kernel(args.export, args.entry, args.kernel_build, args.kernel_archive,
+                                  model=model)
     projects = sorted({s[1] for v in sources.values() for s in v['sources'] if s[0] == 'aosp'})
     modules_used = sorted({s[1] for v in sources.values() for s in v['sources'] if s[0] == 'repository'})
     series = patch_series()
@@ -484,7 +508,7 @@ def main():
                                                     export['aosp_patches'], stage)
             print('%-24s %s  %d changed by patches' % (project, revisions[project][:12], changed), flush=True)
         write_tar(result / ('%s-aosp-sources.tar.xz' % args.name), stage, roots)
-        shutil.copyfile(args.kernel_archive, result / KERNEL_ARCHIVE_NAME)
+        shutil.copyfile(args.kernel_archive, result / archive_name)
         upstream_files, offers = [], []
         for module in modules_used:
             entry = args.upstreams[module]
@@ -495,7 +519,8 @@ def main():
             for item in entry.get('offer', []):
                 if item not in offers:
                     offers.append(item)
-        write_report(result, args, sources, projects, revisions, upstream_files, offers, kernel_patches)
+        write_report(result, args, sources, projects, revisions, upstream_files, offers, kernel_patches,
+                     archive_name=archive_name)
         result.rename(output)
     print('Written: ' + str(output))
 

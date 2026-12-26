@@ -20,8 +20,23 @@ const struct dd_profile dd_pw3_5_16_2_1_1 = {
     "/mnt/base-us",
     "/opt/ar6k/target/AR6003/hw2.1.1/bin/AR6003_wfo_calfile.bin",
     "/opt/ar6k/target/AR6003/hw2.1.1/bin/fw-4.bin",
+    "firmware/image/epdc/pw3/waveform.pw3.gz",
     "3.0.35-lab126",
     "#8 PREEMPT Tue Aug 1 12:49:59 UTC 2023",
+};
+
+/* PW2 (Pinot, 2013), stock firmware 5.12.2.2: the same eMMC layout, user FAT
+ * mount and Wi-Fi files as the PW3 on its last firmware; the kernel build
+ * string and the panel waveform's archive name are the differences that the
+ * handover pins. */
+const struct dd_profile dd_pw2_5_12_2_2 = {
+    "log_pos_goal=0x8fff0000 console=ttymxc0,115200 ro ip=off quiet video=mxcepdcfb:E60,bpp=8,x_mem=3M",
+    "/mnt/base-us",
+    "/opt/ar6k/target/AR6003/hw2.1.1/bin/AR6003_wfo_calfile.bin",
+    "/opt/ar6k/target/AR6003/hw2.1.1/bin/fw-4.bin",
+    "firmware/image/epdc/pw2/waveform.pw2.gz",
+    "3.0.35-lab126",
+    "#2 PREEMPT Fri Dec 3 04:41:57 UTC 2021",
 };
 
 void dd_free(struct dd_buf *b) { free(b->data); b->data = NULL; b->size = b->cap = 0; }
@@ -505,12 +520,22 @@ int dd_archive(const char *root, const struct dd_profile *profile, const struct 
     }
     if (build->data_path && data_conf(root, profile, build, &data, why)) goto done;
     static const char *const dirs[] = {"firmware", "firmware/image", "firmware/image/ath6k", "firmware/image/ath6k/AR6003",
-        "firmware/image/ath6k/AR6003/hw2.1.1", "firmware/image/epdc", "firmware/image/epdc/pw3"};
+        "firmware/image/ath6k/AR6003/hw2.1.1", "firmware/image/epdc"};
     for (unsigned i = 0; i < sizeof(dirs) / sizeof(dirs[0]); ++i)
         if (dd_newc(out, dirs[i], 0040700, NULL, 0)) goto oom;
+    /* The waveform directory follows the profile's archive path, so a model
+     * whose driver requests epdc/pw2/ gets exactly that directory. */
+    char wave_dir[128];
+    const char *slash = strrchr(profile->waveform_file, '/');
+    if (!slash || (size_t)(slash - profile->waveform_file) >= sizeof(wave_dir)) {
+        fail(why, "bad waveform archive path"); goto done;
+    }
+    memcpy(wave_dir, profile->waveform_file, (size_t)(slash - profile->waveform_file));
+    wave_dir[slash - profile->waveform_file] = 0;
+    if (dd_newc(out, wave_dir, 0040700, NULL, 0)) goto oom;
     if (dd_newc(out, "firmware/image/ath6k/AR6003/hw2.1.1/board.bin", 0100600, board.data, board.size) ||
         dd_newc(out, "firmware/image/ath6k/AR6003/hw2.1.1/fw-4.bin", 0100600, firmware.data, firmware.size) ||
-        dd_newc(out, "firmware/image/epdc/pw3/waveform.pw3.gz", 0100600, gz.data, gz.size) ||
+        dd_newc(out, profile->waveform_file, 0100600, gz.data, gz.size) ||
         dd_newc(out, "pw3-preinit.conf", 0100400, conf.data, conf.size) ||
         (build->data_path && dd_newc(out, "pw3-testdata.conf", 0100400, data.data, data.size)) ||
         dd_newc_end(out)) goto oom;

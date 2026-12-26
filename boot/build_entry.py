@@ -36,8 +36,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PORT = HERE.parent
-PROFILE = HERE / 'profiles/pw3-5.16.2.1.1.json'
-KERNEL_SOURCE = Path('/home/builder/pw3-build/linux-android-core')   # tools/build-kernel.sh android-core
+sys.path.insert(0, str(HERE))
+import model                                                          # noqa: E402
+MODEL = model.selected()
+MODEL_INFO = model.MODELS[MODEL]
+PROFILE = model.profile_path(MODEL)
+# tools/build-kernel.sh android-core for this model: the default model keeps
+# the directory name it has always had, another model gets its own tree.
+KERNEL_SOURCE = Path(MODEL_INFO['kernel_source'])
 TOOLS = '/home/builder/toolchains/aosp-arm-gcc49/bin/arm-linux-androideabi-'
 MUSL = '/home/builder/toolchains/musl-arm/bin/musl-gcc'
 # After the stock command line (profile "cmdline_base"): the storage entry,
@@ -104,6 +110,7 @@ def boot_programs(work):
     run(['make', '-s', '-C', str(KERNEL_SOURCE), 'O=' + str(work / 'headers-build'), 'ARCH=arm', 'headers_install',
          'INSTALL_HDR_PATH=' + str(headers)], stdout=subprocess.DEVNULL)
     flags = [MUSL, '-std=gnu11', '-static', '-Os', '-Wall', '-Wextra', '-Werror', '-isystem', str(headers / 'include'),
+             '-DREADOM_MODEL_PW2=%d' % (1 if MODEL_INFO['pw2'] else 0),
              '-I', str(HERE / 'handoff-init')]
     out = {}
     for name, source in [('pw3-handoff-init', HERE / 'handoff-init/pw3-handoff-init.c')]:
@@ -142,6 +149,8 @@ def main():
     export = json.loads((a.export / 'build-result.json').read_text())
     if not export['build_completed'] or export['private_firmware_injected'] is not False:
         sys.exit('not a complete public export: ' + str(a.export))
+    if export.get('model', 'pw3') != MODEL:
+        sys.exit('the export is for model %r, not %r' % (export.get('model', 'pw3'), MODEL))
     system = export['files']['system.raw.img']
     kernel = (a.kernel / 'zImage').read_bytes()
     release = (a.kernel / 'kernel.release').read_text().strip()
@@ -235,7 +244,7 @@ def main():
          '--system-image', str(a.export / 'system.raw.img'), '--ca-bundle', str(a.ca_bundle),
          '--zstd-archive', str(a.zstd_archive)])
 
-    result = {'schema': 3, 'entry': 'release', 'launcher': 'launcher/' + a.name,
+    result = {'schema': 3, 'entry': 'release', 'model': MODEL, 'launcher': 'launcher/' + a.name,
               'export_receipt_sha256': sha((a.export / 'build-result.json').read_bytes()),
               'system': {'path': a.system_path, **system}, 'data': a.data, 'kernel_release': release, 'kernel_sha256': sha(kernel),
               'public_initramfs': {'bytes': len(public), 'sha256': sha(public), 'entries': len(entries)},

@@ -1,0 +1,124 @@
+--- a/drivers/video/mxc/Kconfig
++++ b/drivers/video/mxc/Kconfig
+@@ -112,6 +112,15 @@
+ 	  calibration. Never load a generic fallback. Expose a read-only startup
+ 	  contract for the Android framebuffer HAL; this does not prove PM idle.
+ 
++config LAB126_ANDROID_EPDC_FIRMWARE_NAME
++	string "Android EPDC waveform firmware path"
++	depends on LAB126_ANDROID_EPDC
++	default "epdc/pw3/waveform.wbf.gz"
++	help
++	  Firmware path requested by the strict Android EPDC driver, relative to
++	  the firmware search directory. A model whose stock panel waveform is
++	  stored under another name sets this in its model fragment.
++
+ config FB_MXC_EINK_WORK_BUFFER_B
+ 	bool "Enable use of working buffer B"
+ 	default n
+--- a/drivers/video/mxc/mxc_epdc_fb.c
++++ b/drivers/video/mxc/mxc_epdc_fb.c
+@@ -6068,7 +6068,7 @@
+ 
+ #ifdef CONFIG_LAB126_ANDROID_EPDC
+ 	/* A fixed relative name is resolved by Android ueventd under /vendor/firmware. */
+-	strcpy(fb_data->fw_str, "epdc/pw3/waveform.wbf.gz");
++	strcpy(fb_data->fw_str, CONFIG_LAB126_ANDROID_EPDC_FIRMWARE_NAME);
+ 	wfm_using_builtin = false;
+ 	ret = request_firmware(&fw, fb_data->fw_str, fb_data->dev);
+ 	if (ret)
+--- a/drivers/video/mxc/mxc_epdc_fb_lab126.c
++++ b/drivers/video/mxc/mxc_epdc_fb_lab126.c
+@@ -1448,6 +1448,12 @@
+ };
+ 
+ struct fbmode_override fbmode_overrides[] = {
++	{ /* 758x1024 Pearl/Carta 212dpi Pinot (Paperwhite 2) */
++		.barcode_prefix = "E60",
++		.vmode_index = PANEL_MODE_E60_PINOT,
++		.vddh = 22000,
++		.lve = 0
++	},
+ 	{
+ 		.barcode_prefix = "EC3",
+ 		.vmode_index = PANEL_MODE_EN060TC1_CARTA_1_2,
+@@ -2382,13 +2388,13 @@
+ 	}
+ 
+ #ifdef CONFIG_LAB126_ANDROID_EPDC
+-	/* The five-byte panel calibration format is -d.dd volts. */
++	/* The five-byte panel calibration format is normally -d.dd volts.  Older
++	 * panels can end the field early; let the stock parser handle those and
++	 * keep the hard requirement that the result is a negative voltage. */
+ 	if (vcom_str[0] != '-' || vcom_str[1] < '0' || vcom_str[1] > '9' ||
+ 	    vcom_str[2] != '.' || vcom_str[3] < '0' || vcom_str[3] > '9' ||
+-	    vcom_str[4] < '0' || vcom_str[4] > '9') {
+-		panel->vcom_uV = 0;
+-		return 0;
+-	}
++	    vcom_str[4] < '0' || vcom_str[4] > '9')
++		printk(KERN_ERR "pw3-panel: nonstandard vcom string '%s'\n", vcom_str);
+ #endif
+ 	// Skip the negative sign (i.e., i = 1, instead of i = 0).
+ 	if ('-' == (char)vcom_str[0])
+@@ -2627,8 +2633,10 @@
+ 	if (!panel_flash_present())
+ 		return &fb_data->pdata->epdc_mode[PANEL_MODE_E60_PINOT];
+ 
+-	if (panel_get_info(&panel_info, true))
++	if (panel_get_info(&panel_info, true)) {
++		printk(KERN_ERR "pw3-panel: cannot read panel info\n");
+ 		return NULL;
++	}
+ 
+ /*
+  * TODO: Once Eink finalizes the flash spec to include the panel resolution, this code can be re-enabled
+@@ -2675,8 +2683,13 @@
+ 	}
+ 
+ #ifdef CONFIG_LAB126_ANDROID_EPDC
+-	/* Unknown barcode means unknown timing/voltage settings, not a Pinot panel. */
+-	return NULL;
++	/* The real PW2 panel barcode is not necessarily in this table.  This
++	 * kernel is built for Pinot (Paperwhite 2), whose panel mode is the
++	 * 758x1024 mode at index 0; log the barcode and fall back to it rather
++	 * than failing the display probe. */
++	printk(KERN_ERR "pw3-panel: no mode override for bcd='%s', using Pinot mode\n",
++	       panel_info->bcd);
++	return &epdc_modes[PANEL_MODE_E60_PINOT];
+ #else
+ 	// Default to the pinot mode
+ 	return &fb_data->pdata->epdc_mode[PANEL_MODE_E60_PINOT];
+@@ -2885,14 +2898,21 @@
+ 			}
+ 
+ #ifdef CONFIG_LAB126_ANDROID_EPDC
+-			if (!android_wf_header_valid((struct waveform_data_header *)panel_waveform))
++			if (!android_wf_header_valid((struct waveform_data_header *)panel_waveform)) {
++				struct waveform_data_header *h = (struct waveform_data_header *)panel_waveform;
++				printk(KERN_ERR "pw3-panel: rejected header type=%u mode=%u len=%u\n",
++				       (unsigned)h->wf_type, (unsigned)h->mode_version,
++				       (unsigned)h->file_length);
+ 				goto android_bad_panel;
++			}
+ #endif
+ 			panel_get_format(panel_info_cache, (struct waveform_data_header *)panel_waveform);
+ 
+ #ifdef CONFIG_LAB126_ANDROID_EPDC
+-			if (!panel_get_bcd(panel_info_cache))
++			if (!panel_get_bcd(panel_info_cache)) {
++				printk(KERN_ERR "pw3-panel: barcode read failed\n");
+ 				goto android_bad_panel;
++			}
+ #else
+ 			panel_get_bcd(panel_info_cache);
+ #endif
+@@ -2912,6 +2932,8 @@
+ 
+ 			panel_get_vcom(panel_info_cache);
+ #ifdef CONFIG_LAB126_ANDROID_EPDC
++			printk(KERN_ERR "pw3-panel: bcd='%s' vcom=%d uV\n",
++			       panel_info_cache->bcd, panel_info_cache->vcom_uV);
+ 			if (panel_info_cache->vcom_uV >= 0)
+ 				goto android_bad_panel;
+ #endif

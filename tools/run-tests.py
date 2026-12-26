@@ -73,6 +73,9 @@ TESTS = [
     # kernel tree: whether Kconfig keeps an option is what `merge-kconfig.py
     # --check` answers during the build itself.
     ('kconfig-fragments', 'python', ['tools/tests/test_kconfig_fragments.py'], False),
+    # The PW2 port's model selection and low-memory/display facts across the
+    # profile JSON, kernel fragment, device makefile and generated headers.
+    ('models', 'python', ['tools/tests/test_models.py'], False),
     # The home screen's four marks are drawn by one script, three of them into
     # somebody else's resource and the fourth into the patch that puts it on the
     # screen. A mark regenerated and not carried into all four places is a home
@@ -153,6 +156,8 @@ TESTS = [
     ('adbd-functions', 'python', ['tools/kernel-hardware/tests/test_adbd.py'], False),
     ('allocation-ranges', 'c', ['-Iboot/handoff', 'boot/handoff/tests/test-allocation-ranges.c',
                                 'boot/handoff/pw3_plan.c'], False),
+    ('allocation-ranges-256', 'c', ['-Iboot/handoff', 'boot/handoff/tests/test-allocation-ranges-256.c',
+                                    'boot/handoff/pw3_plan.c'], False),
     ('device-data', 'c', ['boot/devicedata/tests/devicedata_test.c',
                           'boot/devicedata/devicedata.c', 'boot/handoff/pw3_plan.c'], False),
     ('user-log', 'c', ['boot/launcher/tests/userlog_test.c', 'boot/launcher/userlog.c'], False),
@@ -203,6 +208,8 @@ AOSP_TREE = Path('/home/builder/android-src')
 SCREEN_FONTS = AOSP_TREE / 'external'
 SCREENS = ('installer-screens', 'installer/screens/render_screens.py',
            "Pillow, the AOSP tree's fonts and the zstd source archive (--zstd-archive)")
+SCREENS_PW2 = ('installer-screens-pw2', 'installer/screens/render_screens.py',
+               "Pillow, the AOSP tree's fonts and the zstd source archive (--zstd-archive)")
 # The same screen, drawn a second time on the other side of the handover
 # (boot/handoff-init/start-picture.h). It is a committed generated file, so
 # what has to be checked is that it still is what the wording and the fonts
@@ -210,6 +217,8 @@ SCREENS = ('installer-screens', 'installer/screens/render_screens.py',
 # leave the two screens saying different things.
 START_PICTURE = ('handoff-start-picture', 'boot/handoff-init/make-start-picture.py',
                  "Pillow and the AOSP tree's fonts")
+START_PICTURE_PW2 = ('handoff-start-picture-pw2', 'boot/handoff-init/make-start-picture.py',
+                     "Pillow and the AOSP tree's fonts")
 # The download screen says a size and two error screens say the payload's file
 # name. A release takes both from its own manifest; this stands in for one, and
 # both values are the worst case rather than today's, because what this run
@@ -569,16 +578,32 @@ def main():
              '--output', '{work}/screens'],
             ['installer/install/test_screen.py', '--screens', '{work}/screens',
              '--zstd-archive', archive]], True))
+        tests.append((SCREENS_PW2[0], 'steps', [
+            [SCREENS_PW2[1], '--manifest', '{work}/screen-payload.json',
+             '--profile', 'boot/profiles/pw2-5.12.2.2.json',
+             '--cjk-font', str(SCREEN_FONTS / 'noto-fonts/cjk/NotoSansCJK-Regular.ttc'),
+             '--latin-font', str(SCREEN_FONTS / 'roboto-fonts/Roboto-Regular.ttf'),
+             '--latin-title-font', str(SCREEN_FONTS / 'roboto-fonts/Roboto-Medium.ttf'),
+             '--output', '{work}/screens-pw2'],
+            ['installer/install/test_screen.py', '--screens', '{work}/screens-pw2',
+             '--zstd-archive', archive]], True))
     else:
         elsewhere.insert(0, SCREENS)
+        elsewhere.insert(0, SCREENS_PW2)
     if (SCREEN_FONTS / 'noto-fonts/cjk/NotoSansCJK-Regular.ttc').is_file():
         tests.append((START_PICTURE[0], 'python', [
             START_PICTURE[1], '--check',
             '--cjk-font', str(SCREEN_FONTS / 'noto-fonts/cjk/NotoSansCJK-Regular.ttc'),
             '--latin-font', str(SCREEN_FONTS / 'roboto-fonts/Roboto-Regular.ttf'),
             '--latin-title-font', str(SCREEN_FONTS / 'roboto-fonts/Roboto-Medium.ttf')], False))
+        tests.append((START_PICTURE_PW2[0], 'python', [
+            START_PICTURE_PW2[1], '--check', '--model', 'pw2',
+            '--cjk-font', str(SCREEN_FONTS / 'noto-fonts/cjk/NotoSansCJK-Regular.ttc'),
+            '--latin-font', str(SCREEN_FONTS / 'roboto-fonts/Roboto-Regular.ttf'),
+            '--latin-title-font', str(SCREEN_FONTS / 'roboto-fonts/Roboto-Medium.ttf')], False))
     else:
         elsewhere.insert(0, START_PICTURE)
+        elsewhere.insert(0, START_PICTURE_PW2)
     if (FORMAT_INCLUDE / 'system/graphics.h').is_file():
         tests.append((FORMAT[0], 'cpp',
                       ['-Idevice/amazon/pw3/epdc', '-Idevice/amazon/pw3/composer',

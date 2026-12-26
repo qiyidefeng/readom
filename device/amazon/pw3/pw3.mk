@@ -1,4 +1,34 @@
 LOCAL_PATH := device/amazon/pw3
+# Shared tree for the PW3 (default) and the PW2 (device/amazon/pw2/pw2.mk sets
+# pw2 before including this file).
+READOM_DEVICE_MODEL ?= pw3
+ifeq ($(READOM_DEVICE_MODEL),pw2)
+# The PW2 has 256 MB of RAM (half the PW3). Smaller heaps and a lower heap
+# ceiling leave room for the kernel, SurfaceFlinger and the applications, and
+# the zram in fstab.pw2-swap is 128 MB (also half the PW3).
+READOM_HEAPSTARTSIZE := 4m
+READOM_HEAPMINFREE := 1m
+READOM_HEAPMAXFREE := 4m
+READOM_HEAP_GROWTH_LIMIT := dalvik.vm.heapgrowthlimit=64m
+READOM_HEAP_SIZE := dalvik.vm.heapsize=128m
+READOM_LCD_DENSITY := 212
+# 212 ppi is Android's tvdpi bucket (213); the PW3 is xhdpi (320).
+READOM_AAPT_CONFIG := normal large xlarge tvdpi hdpi xhdpi
+READOM_AAPT_PREF_CONFIG := tvdpi
+READOM_DEFAULT_PROPS := \
+    dalvik.vm.dex2oat-Xms=16m \
+    dalvik.vm.dex2oat-Xmx=128m
+else
+READOM_HEAPSTARTSIZE := 8m
+READOM_HEAPMINFREE := 2m
+READOM_HEAPMAXFREE := 8m
+READOM_HEAP_GROWTH_LIMIT :=
+READOM_HEAP_SIZE :=
+READOM_LCD_DENSITY := 300
+READOM_AAPT_CONFIG := normal large xlarge hdpi xhdpi
+READOM_AAPT_PREF_CONFIG := xhdpi
+READOM_DEFAULT_PROPS :=
+endif
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_base.mk)
 # core_base omits the font product definitions required by framework preload.
 $(call inherit-product, frameworks/base/data/fonts/fonts.mk)
@@ -67,9 +97,11 @@ PRODUCT_PROPERTY_OVERRIDES := \
     dalvik.vm.madvise-random=false \
     pm.dexopt.downgrade_after_inactive_days=36500 \
     pm.dexopt.shared=speed \
-    dalvik.vm.heapstartsize=8m \
-    dalvik.vm.heapminfree=2m \
-    dalvik.vm.heapmaxfree=8m \
+    dalvik.vm.heapstartsize=$(READOM_HEAPSTARTSIZE) \
+    dalvik.vm.heapminfree=$(READOM_HEAPMINFREE) \
+    dalvik.vm.heapmaxfree=$(READOM_HEAPMAXFREE) \
+    $(READOM_HEAP_GROWTH_LIMIT) \
+    $(READOM_HEAP_SIZE) \
     dalvik.vm.foreground-heap-growth-multiplier=1.0 \
     $(PRODUCT_PROPERTY_OVERRIDES)
 # Room a Java heap is given beyond what is live, i.e. how much an application
@@ -222,24 +254,34 @@ PRODUCT_PROPERTY_OVERRIDES := \
 PRODUCT_DEFAULT_PROPERTY_OVERRIDES := \
     pm.dexopt.bg-dexopt=speed \
     pm.dexopt.ab-ota=speed-profile \
+    $(READOM_DEFAULT_PROPS) \
     $(PRODUCT_DEFAULT_PROPERTY_OVERRIDES)
-PRODUCT_NAME := pw3
-PRODUCT_DEVICE := pw3
+PRODUCT_NAME := $(READOM_DEVICE_MODEL)
+PRODUCT_DEVICE := $(READOM_DEVICE_MODEL)
 # Readom: the name users see (Kindle library entry, installer); the model is what Windows
 # shows for the MTP device. Test builds keep the names the test device's apps have known
 # since the first test (WeRead reports brand and model), so that a test build does not
 # look like another device to an app that is logged in.
 ifeq ($(TARGET_BUILD_VARIANT),user)
 PRODUCT_BRAND := Readom
+ifeq ($(READOM_DEVICE_MODEL),pw2)
+PRODUCT_MODEL := Kindle Paperwhite 2
+else
 PRODUCT_MODEL := Kindle Paperwhite 3
+endif
+else
+ifeq ($(READOM_DEVICE_MODEL),pw2)
+PRODUCT_BRAND := PW2LocalPort
+PRODUCT_MODEL := Kindle Paperwhite 2 development port
 else
 PRODUCT_BRAND := PW3LocalPort
 PRODUCT_MODEL := Kindle Paperwhite 3 development port
 endif
+endif
 PRODUCT_MANUFACTURER := Amazon
 PRODUCT_FULL_TREBLE_OVERRIDE := false
-PRODUCT_AAPT_CONFIG := normal large xlarge hdpi xhdpi
-PRODUCT_AAPT_PREF_CONFIG := xhdpi
+PRODUCT_AAPT_CONFIG := $(READOM_AAPT_CONFIG)
+PRODUCT_AAPT_PREF_CONFIG := $(READOM_AAPT_PREF_CONFIG)
 # Simplified Chinese by default, English selectable in Settings. Without this
 # list every application carried the resources of all 80 AOSP languages
 # (Test V32: framework-res.apk 31.9 MB, Settings.apk 32.1 MB).
@@ -388,7 +430,7 @@ PRODUCT_PROPERTY_OVERRIDES += \
     ro.hardware.lights=pw3 \
     ro.hardware.power=pw3 \
     ro.hardware.egl=swiftshader \
-    ro.sf.lcd_density=300 \
+    ro.sf.lcd_density=$(READOM_LCD_DENSITY) \
     ro.opengles.version=131072 \
     ro.lmk.use_inkernel_interface=true \
     ro.pw3.disable_task_previews=true \

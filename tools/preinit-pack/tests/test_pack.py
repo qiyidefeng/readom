@@ -66,7 +66,9 @@ class RamFstabTests(unittest.TestCase):
         source=ROOT.parents[1]/'device/amazon/pw3/rootdir/fstab.pw3-swap'
         data=source.read_bytes()
         m.verify_ramdisk_fstab([self.entry(), self.entry(data,name='fstab.pw3-swap')])
+        m.verify_ramdisk_fstab([self.entry(), self.entry(data.replace(b'268435456',b'134217728'),name='fstab.pw3-swap')])
         for old,new in [(b'/dev/block/zram0',b'/dev/block/mmcblk0p4'),(b'/dev/block/zram0',b'/dev/block/dm-2'),
+                        (b'zramsize=268435456,',b'zramsize=67108864,'),
                         (b'zramsize=268435456,',b'zramsize=268435456,formattable,'),(b',max_comp_streams=-1',b''),(b'swap',b'ext4')]:
             with self.subTest(new=new),self.assertRaises(m.Invalid):
                 m.verify_ramdisk_fstab([self.entry(data.replace(old,new),name='fstab.pw3-swap')])

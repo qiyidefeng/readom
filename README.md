@@ -32,7 +32,9 @@
 
 <br>
 
-<p align="center">演示、下载和图文安装教程都在官网：<b><a href="https://readom.app">readom.app</a></b><br>暂时只支持 Kindle Paperwhite 3（第 7 代），同时保留 Kindle 原厂系统。<a href="#其他机型">其他机型</a>要靠社区一起做。</p>
+<p align="center">演示、下载和图文安装教程都在官网：<b><a href="https://readom.app">readom.app</a></b><br>上游官方版本支持 Kindle Paperwhite 3（第 7 代）；本 fork 另包含 Kindle Paperwhite 2（第 6 代，2013）移植，同时保留 Kindle 原厂系统。<a href="#其他机型">其他机型</a>见下方说明。</p>
+
+> **PW2 移植分支说明**：本仓库是 [hbyxabc/readom](https://github.com/hbyxabc/readom) 的 fork，新增 Kindle Paperwhite 2（第 6 代，2013，Pinot/Wario，固件 5.12.2.2）的启动配置、设备目录、256 MB 低内存适配、PW2 休眠画面和 `wificond` 扫描时间戳修复。PW2 已在真机上验证可以进入 Android 并安装官方微信读书；系统镜像、安装包和自定义休眠图在本地构建，不随本仓库提交。相关源码入口：`config/models/pw2.config`、`boot/profiles/pw2-5.12.2.2.json`、`device/amazon/pw2/`；上游官网的下载和安装说明仍以 PW3 为准。
 
 <br>
 
@@ -50,7 +52,7 @@
 
 <img src="docs/img/why.webp" alt="独角兽吹掉抽屉里一台旧阅读器上的灰，屏幕亮了起来" width="100%">
 
-Readom 是为 Kindle 定制的 Android 系统。它把 Android 8.1（AOSP）适配到 Kindle Paperwhite 3 上，按墨水屏和这台机器的硬件重做了刷新、界面、输入法和安装方式。装上之后，Kindle 能用浏览器上网、装 Android 应用、用官方墨水屏版微信读书看书；原来的 Kindle 系统还在，随时切得回去。
+Readom 是为 Kindle 定制的 Android 系统。它把 Android 8.1（AOSP）适配到 Kindle Paperwhite 3 上（本 fork 另适配 Kindle Paperwhite 2），按墨水屏和这台机器的硬件重做了刷新、界面、输入法和安装方式。装上之后，Kindle 能用浏览器上网、装 Android 应用、用官方墨水屏版微信读书看书；原来的 Kindle 系统还在，随时切得回去。
 
 名字是 Read 和 Freedom 拼起来的：读什么书、用哪个应用、在哪台设备上读，由你自己决定。
 
@@ -156,7 +158,7 @@ Readom 是为 Kindle 定制的 Android 系统。它把 Android 8.1（AOSP）适�
 
 ## 其他机型
 
-Readom 现在只在 Kindle Paperwhite 3 上验证过。维护者手里只有这一台，别的机型要靠手里有那台机器的人一起做。按亚马逊公开的内核源码，各机型离 PW3 有多远：
+上游 Readom 在 Kindle Paperwhite 3 上验证；本 fork 的 PW2 移植也已在真机上验证进入 Android 并安装微信读书。其他机型仍要靠手里有那台机器的人一起做。按亚马逊公开的内核源码，各机型离 PW3 有多远：
 
 | 机型 | 现在的情况 |
 |---|---|
@@ -164,7 +166,8 @@ Readom 现在只在 Kindle Paperwhite 3 上验证过。维护者手里只有这�
 | PW4、Oasis 2、Oasis 3、Kindle 10 | 四台共用一个更新的内核（4.1.15）。内核补丁和交接要在它上面重新做一遍，做一次四台都能用上，硬件也更好。还没有人认领 |
 | Kindle 8 | 另一个内核（3.10.53），屏幕是 600×800，界面要重新排 |
 | PW5、PW6、Kindle 11（2022 青春版）、Colorsoft、Scribe | 联发科芯片，显示这一层要对着它的驱动重写，不是移植而是重做，短期内做不了 |
-| PW1、PW2、Kindle 7 | 内存只有 256 MB 或内核太老，装不下这套 Android，不在计划里 |
+| **PW2（第 6 代，2013）** | 本 fork 已做源码移植和 QEMU 验证，并在真机上验证可进入 Android、安装官方微信读书；含 256 MB 低内存配置（精简系统、64 MB 堆上限、128 MB zram、LMK 下限 32 MB）、PW2 休眠画面和 Wi‑Fi 扫描时间戳修复；长期真机测试和正式发布仍需继续 |
+| PW1、Kindle 7 | 内存只有 256 MB 或内核太老，这套 Android 仍不适合，不在计划里 |
 
 先说清楚的几件事：
 
@@ -192,7 +195,7 @@ Readom 不刷机，整套系统由下面几块拼起来：
   `system.img` 和 `data.img` 放在 Kindle 盘上，开机时由 Readom 自己的启动程序找到、校验并挂载。
 
 - **Android 8.1（AOSP）**<br>
-  一个设备目录 `device/amazon/pw3/`，加上对 AOSP 各项目的补丁系列。
+  共享设备目录 `device/amazon/pw3/`，PW2 用 `device/amazon/pw2/` 的产品覆盖层选它；两者共用对 AOSP 各项目的补丁系列。
 
 - **墨水屏显示**<br>
   没有 GPU，界面由 CPU 合成；自己写的显示部分决定刷哪一块、用哪种波形、16 级灰阶怎么映射，直接驱动 i.MX 的 EPDC 屏幕控制器。
@@ -209,7 +212,7 @@ Readom 不刷机，整套系统由下面几块拼起来：
 
 <img src="docs/img/porting.webp" alt="独角兽用角点亮一排不同年代的阅读器，后面几台还蒙着灰" width="100%">
 
-Readom 现在只跑在 PW3 上，但大部分代码和机型无关：内核补丁里约三分之二不碰硬件代码，AOSP 一侧的改动大多能直接沿用，启动交接按「机型 + 固件」各写一份配置。换一台 Kindle，要重做的是内核里碰硬件的那些补丁、一份启动配置和一个设备目录，再在真机上重新测一遍。
+Readom 的 PW3 已在真机上验证，PW2 已完成源码移植和 QEMU 模拟验证，但大部分代码和机型无关：内核补丁里约三分之二不碰硬件代码，AOSP 一侧的改动大多能直接沿用，启动交接按「机型 + 固件」各写一份配置。换一台 Kindle，要重做的是内核里碰硬件的那些补丁、一份启动配置和一个设备目录，再在真机上重新测一遍。
 
 各机型离 PW3 多远，见上面的[其他机型](#其他机型)；具体要做什么，见[移植到其他机型](docs/design/porting-to-other-models.md)；合回这个仓库的规矩，见 [CONTRIBUTING](CONTRIBUTING.md) 的「移植到其他机型」。
 

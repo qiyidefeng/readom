@@ -10,4 +10,6 @@ LOCAL_HEADER_LIBRARIES := libhardware_headers
 # LOCAL_CPP_FEATURES is an NDK-build variable; AOSP 8.1 needs the flag here.
 LOCAL_CPPFLAGS := -std=c++11 -fexceptions
 LOCAL_CFLAGS := -DLOG_TAG=\"PW3Gralloc\" -Wno-missing-field-initializers
+# Shared device sources serve both models; READOM_DEVICE_MODEL selects the panel.
+LOCAL_CPPFLAGS += $(if $(filter pw2,$(READOM_DEVICE_MODEL)),-DREADOM_MODEL_PW2=1,-DREADOM_MODEL_PW2=0)
 include $(BUILD_SHARED_LIBRARY)

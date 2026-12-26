@@ -119,6 +119,23 @@ static void test_device_matches(void) {
      * the device they were written for. */
     why.text[0] = 0;
     CHECK(dd_device_matches(root, &dd_pw3_5_16_2_1_1, &why) == 0);
+
+    /* PW2 5.12.2.2 has the same Wario board and stock command line, and a
+     * different kernel build string. A firmware of one model must not pass
+     * the other model's entry. */
+    char full[512], saved_version[4096];
+    snprintf(full, sizeof(full), "%s/proc/version", root);
+    FILE *f = fopen(full, "rb");
+    assert(f);
+    size_t saved = fread(saved_version, 1, sizeof(saved_version), f);
+    fclose(f);
+    puts_("/proc/version", "Linux version 3.0.35-lab126 (build@lab126) (gcc version 4.9.3) "
+                           "#2 PREEMPT Fri Dec 3 04:41:57 UTC 2021\n");
+    why.text[0] = 0; why.other_device = 0;
+    CHECK(dd_device_matches(root, &dd_pw3_5_16_2_1_1, &why) == -1 && why.other_device);
+    why.text[0] = 0; why.other_device = 0;
+    CHECK(dd_device_matches(root, &dd_pw2_5_12_2_2, &why) == 0 && !why.text[0]);
+    put("/proc/version", saved_version, saved);
 }
 
 static void test_atags(void) {
@@ -252,6 +269,19 @@ static void test_archive(void) {
     }
     if (board) CHECK(board->mode == 0100600 && board->size == 2048);
     if (wave) CHECK(wave->size > 64 + sizeof(wbf) + sizeof(wrf));
+    dd_free(&a);
+
+    /* The PW2 profile puts the waveform under the name its driver asks for and
+     * creates that directory; the PW3 path is not in a PW2 archive. */
+    CHECK(dd_archive(root, &dd_pw2_5_12_2_2, &build, &a, &why) == 0);
+    n = parse(&a, e, 32);
+    CHECK(n == 12);
+    const struct entry *pw2_wave = find(e, n, "firmware/image/epdc/pw2/waveform.pw2.gz");
+    const struct entry *pw2_dir = find(e, n, "firmware/image/epdc/pw2");
+    CHECK(pw2_wave && pw2_wave->mode == 0100600 && pw2_wave->size > 64 + sizeof(wbf) + sizeof(wrf));
+    CHECK(pw2_dir && pw2_dir->mode == 040700);
+    CHECK(!find(e, n, "firmware/image/epdc/pw3/waveform.pw3.gz"));
+    CHECK(!find(e, n, "firmware/image/epdc/pw3"));
     dd_free(&a);
 
     /* Each of these stops the start. */

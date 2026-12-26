@@ -34,6 +34,9 @@ KEEP = {
     'pw3-report-area': 'whether the report area was written and, when it was not, why:'
                        ' fixed strings, a path of ours and strerror()'
                        ' (BootReport.cpp, KernelLine())',
+    'pw3-panel': 'the EPDC panel probe: panel barcode/part code, VCOM and waveform'
+                 ' header numbers read from the display controller, fixed-format'
+                 ' hardware values with no user content (patch 0404)',
 }
 FREE_TEXT = {
     'pw3-boot-report': 'not named in the whitelist, and since 2026-10-29 it reaches no kernel log '

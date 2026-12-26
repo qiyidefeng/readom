@@ -60,4 +60,7 @@
     <string translatable="false" name="config_ntpServer">time.cloudflare.com</string>
     <!-- The maximum duration (in milliseconds) we expect a network transition to take -->
     <integer name="config_networkTransitionTimeout">10000</integer>
+    <!-- PW2 has 256 MB of RAM: keep the kernel/low-memory killer away from the
+         working set below 32 MB free, its own low-RAM recommendation. -->
+    <integer name="config_lowMemoryKillerMinFreeKbytesAbsolute">32768</integer>
 </resources>

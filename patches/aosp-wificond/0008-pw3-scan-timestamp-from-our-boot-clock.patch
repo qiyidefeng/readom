@@ -1,0 +1,78 @@
+From: PW3 Android port
+Subject: [PW3] wificond: timestamp scan results from our boot clock, not the AP's
+
+Every scan result carries a timestamp, and WificondScannerImpl uses it to decide
+whether the result belongs to the scan just requested: it compares
+result.timestamp / 1000 with mClock.getElapsedSinceBootMillis() and drops
+everything that is not newer, logging "Filtering out N scan results"
+(WificondScannerImpl.java, both the single and the background loop).
+
+wificond produces that field in ScanUtils::GetBssTimestamp(). It asks nl80211 for
+NL80211_BSS_LAST_SEEN_BOOTTIME first, which is the right quantity, and falls back
+to NL80211_BSS_TSF / NL80211_BSS_BEACON_TSF when the attribute is missing. That
+attribute is optional and ath6kl does not send it, so on this device every scan
+took the fallback. TSF is the AP's own clock, counted from the AP's last boot, so
+the comparison above turned into "is this AP younger than our uptime".
+
+Measured on PW2: after boot uptime is small, every AP's TSF is larger, and the
+network list is complete. After the device has been up a while (including after
+standby), a router or phone hotspot that booted more recently than the Kindle
+has a smaller TSF and disappears from scan results; rebooting the Kindle makes
+it visible again. Neighbours' always-on routers remain listed.
+
+TSF cannot be converted into our timeline, so the fallback answers "now". That is
+the only value that is both on CLOCK_BOOTTIME - the clock behind
+getElapsedSinceBootMillis(), counting through suspend - and never behind the
+start of the scan the result belongs to. CLOCK_MONOTONIC would stop during
+suspend and start failing again after a long sleep.
+
+The TSF branch is removed rather than kept as a second fallback: a TSF value is
+always on the AP's clock, so any path through it restores the drop.
+
+--- a/scanning/scan_utils.cpp
++++ b/scanning/scan_utils.cpp
+@@ -16,6 +16,8 @@
+ 
+ #include "wificond/scanning/scan_utils.h"
+ 
++#include <time.h>
++
+ #include <vector>
+ 
+ #include <linux/netlink.h>
+@@ -195,19 +197,23 @@
+   if (bss.GetAttributeValue(NL80211_BSS_LAST_SEEN_BOOTTIME,
+                             &last_seen_since_boot_nanoseconds)) {
+     *last_seen_since_boot_microseconds = last_seen_since_boot_nanoseconds / 1000;
+-  } else {
+-    // Fall back to use TSF if we can't find NL80211_BSS_LAST_SEEN_BOOTTIME
+-    // attribute.
+-    if (!bss.GetAttributeValue(NL80211_BSS_TSF, last_seen_since_boot_microseconds)) {
+-      LOG(ERROR) << "Failed to get TSF from scan result packet";
+-      return false;
+-    }
+-    uint64_t beacon_tsf_microseconds;
+-    if (bss.GetAttributeValue(NL80211_BSS_BEACON_TSF, &beacon_tsf_microseconds)) {
+-      *last_seen_since_boot_microseconds = std::max(*last_seen_since_boot_microseconds,
+-                                                    beacon_tsf_microseconds);
+-    }
++    return true;
++  }
++  // The attribute above is optional, and ath6kl does not send it, so every scan
++  // on this device took the TSF branch that used to be here. TSF is the AP's own
++  // clock: it counts from the AP's last boot, on the AP's own timeline, and has
++  // no relation to how long we have been up. WificondScannerImpl compares it
++  // with mClock.getElapsedSinceBootMillis() and drops every result that is
++  // older, so all APs that booted after us disappeared from scan results.
++  // The arrival time cannot be recovered from TSF, and "now" is the only value
++  // that is both on our clock and never behind the start of the scan.
++  struct timespec now;
++  if (clock_gettime(CLOCK_BOOTTIME, &now) != 0) {
++    LOG(ERROR) << "Failed to get CLOCK_BOOTTIME for scan result timestamp";
++    return false;
+   }
++  *last_seen_since_boot_microseconds =
++      static_cast<uint64_t>(now.tv_sec) * 1000000 + now.tv_nsec / 1000;
+   return true;
+ }
+ 

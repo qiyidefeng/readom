@@ -42,6 +42,31 @@
 #if CHECK_PROFILE != 1 && CHECK_PROFILE != 2
 #error "Explicit stock or virtual profile required"
 #endif
+/* The model half of the build. The shared names (pw3_first_kernel, the log
+ * prefixes and the entry files) stay as they were so one code path serves both
+ * Kindles; what differs is the stock system this helper verifies and the
+ * device-data profile it hands to the handoff module. build_launcher.py fills
+ * these from the profile JSON. */
+#ifndef READOM_MODEL_PW2
+#define READOM_MODEL_PW2 0
+#endif
+#ifndef READOM_DD_PROFILE
+#define READOM_DD_PROFILE dd_pw3_5_16_2_1_1
+#endif
+#ifndef READOM_STOCK_INIT_SHA
+#define READOM_STOCK_INIT_SHA "ad624cbad3090bf15e65c8420a4e451ee10fd067a40b1bfe662965e82d932d0a"
+#define READOM_STOCK_INIT_BYTES 1360
+#endif
+#ifndef READOM_STOCK_EIPS_SHA
+#define READOM_STOCK_EIPS_SHA "73eb0d2532f9c899e98fb8feacb7a085ab0652f628f1c2c7b2e2d1cefae3f4ae"
+#define READOM_STOCK_EIPS_BYTES 62176
+#endif
+#ifndef READOM_STOCK_KERNEL_RELEASE
+#define READOM_STOCK_KERNEL_RELEASE "3.0.35-lab126"
+#endif
+#ifndef READOM_STOCK_KERNEL_VERSION
+#define READOM_STOCK_KERNEL_VERSION "#8 PREEMPT Tue Aug 1 12:49:59 UTC 2023"
+#endif
 /* Where a run writes what it did. The launcher script is given the same two
  * strings (build_launcher.py), and this is the only place either is written
  * down for the program.
@@ -227,8 +252,8 @@ static int exact_file(const char *path, const char *expected, size_t bytes) {
 }
 static int original_boot(void) {
 #if CHECK_PROFILE == 1
-    return exact_file("/sbin/init", "ad624cbad3090bf15e65c8420a4e451ee10fd067a40b1bfe662965e82d932d0a", 1360) &&
-        exact_file("/etc/upstart/init.sh", "ad624cbad3090bf15e65c8420a4e451ee10fd067a40b1bfe662965e82d932d0a", 1360) &&
+    return exact_file("/sbin/init", READOM_STOCK_INIT_SHA, READOM_STOCK_INIT_BYTES) &&
+        exact_file("/etc/upstart/init.sh", READOM_STOCK_INIT_SHA, READOM_STOCK_INIT_BYTES) &&
         exact_file("/sbin/init.exe", "9fcbbf735c2fd4d7758ebdbf836c79c61b405867d28d4488d09315f80e21d2cf", 111824);
 #else
     return 1;
@@ -466,7 +491,7 @@ static void save_android_report(int found, unsigned before) {
 #endif
 #include "client-pm.inc"
 static unsigned long allocation_parameter(const char *name) {
-    char path[160],text[64],extra;unsigned long value;
+    char path[160],text[64],extra;unsigned long value = 0;
     snprintf(path,sizeof(path),"/sys/module/pw3_first_kernel/parameters/allocation_failure_%s",name);
     require(read_pm(path,text,sizeof(text)) && sscanf(text,"%lu %c",&value,&extra)==1,"allocation_failure_parameter");
     return value;
@@ -534,7 +559,7 @@ static void install_prepare(void) {
      * that a Kindle this release cannot be installed on is told so rather than
      * having a lock file left on its user store. */
     struct dd_why why = {{0}, 0};
-    if (dd_device_matches("/", &dd_pw3_5_16_2_1_1, &why)) {
+    if (dd_device_matches("/", &READOM_DD_PROFILE, &why)) {
         fprintf(stderr, "PW3_DEVICE_DATA %s\n", why.text);
         stop_now(why.other_device ? PW3_SCREEN_E101 : PW3_SCREEN_STOPPED);
     }
@@ -640,7 +665,7 @@ int main(int argc, char **argv) {
      * and the launcher's own fallback line checks the same hash and stays quiet
      * too, so this one exits 1 -- 3 would tell the launcher a reason is on the
      * screen when none is. */
-    if (!exact_file("/usr/sbin/eips", "73eb0d2532f9c899e98fb8feacb7a085ab0652f628f1c2c7b2e2d1cefae3f4ae", 62176)) {
+    if (!exact_file("/usr/sbin/eips", READOM_STOCK_EIPS_SHA, READOM_STOCK_EIPS_BYTES)) {
         fprintf(stderr, "PW3_FIRST_KERNEL_CHECK_FAIL check=display_identity errno=%d checks=%u\n", errno, ++checks);
         exit(1);
     }
@@ -656,7 +681,7 @@ int main(int argc, char **argv) {
     open_screens();
 #endif
 #if CHECK_PROFILE == 1
-    if (strcmp(u.release, "3.0.35-lab126") || strcmp(u.version, "#8 PREEMPT Tue Aug 1 12:49:59 UTC 2023") ||
+    if (strcmp(u.release, READOM_STOCK_KERNEL_RELEASE) || strcmp(u.version, READOM_STOCK_KERNEL_VERSION) ||
         strcmp(u.machine, "armv7l")) {
         fprintf(stderr, "PW3_FIRST_KERNEL_CHECK_FAIL check=stock_profile errno=%d checks=%u\n", errno, ++checks);
         /* Not this Kindle, or not this firmware: the same answer the device data
@@ -746,12 +771,12 @@ int main(int argc, char **argv) {
      * then the ATAGs that name the whole initramfs. */
     static const struct dd_build build = {BUILD_CMDLINE, BUILD_PREINIT_CONF, BUILD_DATA_PATH, BUILD_DATA_SIZE};
     struct dd_buf archive = {0}, atags = {0}; struct dd_why why = {{0}, 0};
-    if (dd_archive("/", &dd_pw3_5_16_2_1_1, &build, &archive, &why)) { device_data_failed(&why, "device_archive"); }
+    if (dd_archive("/", &READOM_DD_PROFILE, &build, &archive, &why)) { device_data_failed(&why, "device_archive"); }
     static const unsigned char zeros[4];
     const uint32_t padding = (4u - PUBLIC_INITRAMFS_BYTES % 4u) % 4u;
     require(archive.size <= 16u << 20, "device_archive_size");
     const uint32_t initramfs_bytes = PUBLIC_INITRAMFS_BYTES + padding + (uint32_t)archive.size;
-    if (dd_atags("/", &dd_pw3_5_16_2_1_1, BUILD_CMDLINE, INITRD_START, initramfs_bytes, &atags, &why)) { device_data_failed(&why, "device_atags"); }
+    if (dd_atags("/", &READOM_DD_PROFILE, BUILD_CMDLINE, INITRD_START, initramfs_bytes, &atags, &why)) { device_data_failed(&why, "device_atags"); }
     const struct piece slots[PWS_SLOTS][3] = {
         {{kernel_payload, KERNEL_BYTES}},
         {{atags.data, (uint32_t)atags.size}},

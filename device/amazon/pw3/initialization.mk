@@ -22,7 +22,7 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/rootdir/ueventd.pw3.rc:root/ueventd.pw3.rc \
     $(LOCAL_PATH)/rootdir/fstab.pw3:root/fstab.pw3 \
     $(LOCAL_PATH)/rootdir/fstab.pw3-testfile:root/fstab.pw3-testfile \
-    $(LOCAL_PATH)/rootdir/fstab.pw3-swap:root/fstab.pw3-swap
+    $(LOCAL_PATH)/rootdir/$(if $(filter pw2,$(READOM_DEVICE_MODEL)),fstab.pw2-swap,fstab.pw3-swap):root/fstab.pw3-swap
 
 # The kernel command line this expects is boot/build_entry.py's
 # CMDLINE_ANDROID; that list is the one definition, so it is not copied

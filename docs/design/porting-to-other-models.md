@@ -52,7 +52,7 @@ curl -sL '<Source Code Notice 页上该机型的 Kindle_src_*.tar.gz>' \
 | 组 | 机型 | 对本项目意味着什么 |
 |---|---|---|
 | **A：同内核（3.0.35）** | Voyage、Oasis 1 | 第六节的源码级实测：Oasis 1 的内核源码与 PW3 **逐字节相同**；Voyage 的源码不同，但当时的 79 个 Android 补丁全部能打上，而且亚马逊写明 Voyage 与 PW3 用**同一个 defconfig**。要做的是面板参数、PMIC/前光/触摸的设备差异、交接配置、重新测量。**第二个机型最适合选 Voyage**：同配置、同分辨率（1072×1448）、同内存（512 MB）。Oasis 1 用另一个 defconfig（duet，2G/2G 划分），交接的私有页表要改，Wi‑Fi 换成了 Broadcom 芯片、驱动要另找（第六、七节） |
-| **A−：同内核但内存不够** | Paperwhite 2、Kindle 7 | 内核一样，但 256 MB 装不下这套 Android（本机 512 MB 已靠 zram 才够）。可以编出来，体验不是本项目的目标 |
+| **A−：同内核但内存不够** | Paperwhite 2、Kindle 7 | 内核一样，但只有 256 MB。Paperwhite 2 已做源码移植和 QEMU 模拟验证（第八节）；Kindle 7 屏幕更小、尚未开始 |
 | **B：3.10.53** | Kindle 8 | 一次内核重新落位，外加 600×800 的界面重做（密度、字号、边距都要重算） |
 | **C：4.1.15** | Oasis 2、Paperwhite 4、Kindle 10、Oasis 3 | 一次内核重新落位换四个机型，而且硬件更好、还在被亚马逊更新（越狱要盯固件）。**长期收益最大的一步** |
 | **D：MediaTek + 4.9 及以后** | Paperwhite 5、Kindle 11、Scribe、Paperwhite 6、Colorsoft | 不是 i.MX EPDC，显示这一层（gralloc、合成器、波形接口）要对着联发科的 EPD 驱动重写，不是移植而是重做 |
@@ -255,6 +255,7 @@ Oasis 1 的内核**编译通过、0 error**，uImage **3,245,980 字节**——�
 | `config/android-core.config` | 这套 Android 对**任何**内核的要求（Binder、ashmem、cgroup、SELinux、文件系统…） | 144 |
 | `config/models/pw3.config` | 这台 PW3 的事实：3G/1G 划分所以 16 位随机化、AR6003 所以要 ath6kl 固件策略、内核自称 `-lab126-pw3-android81` | 3 |
 | `config/models/duet.config` | 这台 Oasis 1 的事实：2G/2G 划分所以 8 位、没有 ath6kl 所以关掉、自称 `-lab126-duet-android81` | 3 |
+| `config/models/pw2.config` | 这台 Paperwhite 2 的事实：同为 3G/1G 划分所以 16 位、有 ath6kl、PW2 波形路径、自称 `-lab126-pw2-android81` | 4 |
 
 这几个片段都**不碰** VMSPLIT / PAGE_OFFSET，这两项跟随 defconfig——移植时少一处要改的。
 
@@ -384,3 +385,15 @@ staging 那份编不过这棵内核：`wl_iw.c` 用了 `dhd_wait_pend8021x`，�
 
 机型片段 `config/models/duet.config` 里写的是这个结论，而不是一串「打开 brcmfmac」的配置——
 配置能写出来，但它会打开一个编不出来的驱动，那是把问题藏进构建里。
+
+## 八、Paperwhite 2：256 MB 低内存源码移植（2026-12-18）
+
+Paperwhite 2（第 6 代，2013 年款，Pinot/wario）和 PW3 同为 i.MX6SL + 3.0.35，但只有 256 MB 内存和 758×1024、212 ppi 的屏幕。源码树里已经按机型接上了它：
+
+- 内核：`PW3_KERNEL_MODEL=pw2` 选 5.12.2.2 的源码包和 `config/models/pw2.config`，内核名 `-lab126-pw2-android81`；补丁 `0404` 给 EPDC 驱动加上 E60 面板模式和 PW2 波形的固件路径。
+- 启动：`boot/profiles/pw2-5.12.2.2.json` 带原厂内核版本串、原厂函数哈希和 256 MB 物理计划；交接、设备数据、launcher helper 与安装器画面按机型选择固件路径、哈希和 758×1024 版式。
+- 显示：`device/amazon/pw3/epdc/DeviceModel.h` 按 `READOM_DEVICE_MODEL` 选 758×1024、212 ppi 和 `/system/usr/share/pw2`；休眠画面、屏幕布局和「正在启动 Android」图都有 PW2 版本。
+- 低内存：`device/amazon/pw2/pw2.mk` 选择 4m/1m/4m 的堆增长参数、64 MB 堆增长上限、128 MB 堆上限属性（`dalvik.vm.heapsize=128m`）、16m/128m 的 dex2oat 限制、212 dpi 与 tvdpi 资源桶；`fstab.pw2-swap` 把 zram 减到 128 MB；框架覆盖层把 LMK 绝对下限设为 32 MB。
+- 构建：`tools/build-kernel.sh`、`run-aosp-build-job.sh`、`build-aosp-system.sh`、`export-aosp-images.py` 和内核硬件导出都按 `PW3_KERNEL_MODEL` 选产品目录、源码锁和私有波形名，PW3 仍是默认。
+
+验证范围：在 QEMU 的 PW2（`imx6sl-wario,board=pinot`，256 MB RAM）上用适配后的内核、initrd 和 `system.img` 启动 Android 8.1，确认主界面、浏览器、256 MB 内存统计（zram 压缩后约 16 MB 承载约 53 MB 交换）和 LMK 不误杀。真机、安装器完整安装流程和长期待机尚未验证。

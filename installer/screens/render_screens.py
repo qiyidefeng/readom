@@ -21,18 +21,43 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-# PW3: 1072x1448, 300 ppi, density 1.875 (docs/design/eink-ui.md). The screens
-# fill a region below the stock status bar, the same region every time, so a
-# shorter screen leaves nothing of a longer one.
-SCREEN_W, SCREEN_H = 1072, 1448
-REGION_X, REGION_Y, REGION_W = 64, 176, 944
-# Sizes in px (sp = px / 1.875): titles 28 sp, text 20 sp (Chinese) and 17 sp
-# (English), all above the 16 sp floor for reading at 35-40 cm (eink-ui.md rule 8).
-TITLE_ZH, TITLE_EN, BODY_ZH, BODY_EN, NUMBER = 52, 40, 38, 32, 48
+# The screen geometry and text sizes are per model. PW3 is 1072x1448 at 300 ppi
+# (density 1.875, docs/design/eink-ui.md); PW2 is 758x1024 at 212 ppi (density
+# 1.325, same physical panel size and the same 16 grey levels). The PW2 values
+# are the same layout as the PW3's expressed in pixels at 212 ppi: titles 28 sp,
+# text 20 sp (Chinese) and 17 sp (English), all above the 16 sp floor for reading
+# at 35-40 cm. Both fill a region below the stock status bar, the same region
+# every time, so a shorter screen leaves nothing of a longer one.
+LAYOUTS = {
+    'pw3': dict(
+        SCREEN_W=1072, SCREEN_H=1448,
+        REGION_X=64, REGION_Y=176, REGION_W=944,
+        TITLE_ZH=52, TITLE_EN=40, BODY_ZH=38, BODY_EN=32, NUMBER=48,
+        GAP_LANG=14, GAP_PARA=36,
+        BAR_H=32, BAR_LINE=2, BAR_GAP=56,
+        NUMBER_GAP=20,
+    ),
+    'pw2': dict(
+        SCREEN_W=758, SCREEN_H=1024,
+        REGION_X=45, REGION_Y=124, REGION_W=668,
+        TITLE_ZH=37, TITLE_EN=28, BODY_ZH=27, BODY_EN=23, NUMBER=34,
+        GAP_LANG=10, GAP_PARA=25,
+        BAR_H=23, BAR_LINE=2, BAR_GAP=40,
+        NUMBER_GAP=14,
+    ),
+}
 LINE = 1.45                   # line height, as a multiple of the size
-GAP_LANG, GAP_PARA = 14, 36   # between the Chinese and English of one paragraph; between paragraphs
-BAR_H, BAR_LINE, BAR_GAP = 32, 2, 56   # progress bar: height, outline (2 px, rule 3), space above it
-NUMBER_GAP = 20               # between the bar (or the text) and the number
+
+
+def configure(model='pw3'):
+    """Select the geometry and text sizes of a model before laying out."""
+    if model not in LAYOUTS:
+        sys.exit('unknown screen model: %s' % model)
+    globals().update(LAYOUTS[model])
+    globals()['MODEL'] = model
+
+
+configure('pw3')
 
 NO_LINE_START = set('，。；：、！？）」”》,.;:!?)%')
 NO_LINE_END = set('（「“《(')
@@ -498,6 +523,7 @@ def main():
     (out / 'preview').mkdir()
 
     profile = json.loads(a.profile.read_text())
+    configure(profile.get('model', 'pw3'))
     supported = (profile['supported_zh'], profile['supported_en'])
     defs = screens(payload_mb, payload_name, supported)
     glyph_img, chars, xs, widths = glyphs(fonts)
@@ -558,7 +584,7 @@ def main():
         previews[name] = sha(path.read_bytes())
 
     result = {'schema': 2, 'payload_mb': payload_mb, 'payload_name': payload_name,
-              'supported': list(supported),
+              'model': MODEL, 'supported': list(supported),
               'profile': a.profile.name, 'region': [REGION_X, REGION_Y, REGION_W, region_h],
               'screens': [d[0] for d in defs], 'screens_bin': {'bytes': len(blob), 'sha256': sha(blob)},
               'headers_sha256': {n: sha((out / n).read_bytes()) for n in ('screens.h', 'screens-data.h')},

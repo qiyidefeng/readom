@@ -18,25 +18,33 @@ case "$PROFILE" in stock|android-core) ;; *) echo 'Unknown kernel profile' >&2; 
 # on a device cannot be picked up as the released one.
 MODEL="${PW3_KERNEL_MODEL:-pw3}"
 case "$MODEL" in
-  pw3)  DEFCONFIG=imx60_wario_defconfig; suffix='' ;;
-  duet) DEFCONFIG=imx60_duet_defconfig; suffix="-$MODEL" ;;
+  pw3)  DEFCONFIG=imx60_wario_defconfig; suffix=''; KERNEL_LOCK=kernel
+        KERNEL_ARCHIVE=/mnt/kernel-inputs/amazon-5.16.2.1.1/linux-3.0.35.tar.gz ;;
+  pw2)  DEFCONFIG=imx60_wario_defconfig; suffix="-$MODEL"; KERNEL_LOCK=kernel_pw2
+        KERNEL_ARCHIVE=/mnt/kernel-inputs/amazon-5.12.2.2/linux-3.0.35.tar.gz ;;
+  duet) DEFCONFIG=imx60_duet_defconfig; suffix="-$MODEL"; KERNEL_LOCK=kernel
+        KERNEL_ARCHIVE=/mnt/kernel-inputs/amazon-5.16.2.1.1/linux-3.0.35.tar.gz ;;
   *) echo 'Unknown kernel model' >&2; exit 2 ;;
 esac
 MODEL_CONFIG="/mnt/port/config/models/$MODEL.config"
 BUILD_ROOT=/home/builder/pw3-build
-SOURCE_ROOT="$BUILD_ROOT/linux-$PROFILE"
+# A non-default model gets its own source tree as well as its own output: the
+# two archives are different Amazon releases of Linux 3.0.35 and must never be
+# mistaken for each other.
+source_suffix=''
+[[ "$MODEL" == pw3 ]] || source_suffix="-$MODEL"
+SOURCE_ROOT="$BUILD_ROOT/linux-$PROFILE$source_suffix"
 OUTPUT_ROOT="$BUILD_ROOT/out-$PROFILE$suffix"
 ARTIFACT_ROOT="/mnt/build-share/$PROFILE-kernel$suffix"
 TOOLCHAIN=/home/builder/toolchains/aosp-arm-gcc49
-KERNEL_ARCHIVE=/mnt/kernel-inputs/amazon-5.16.2.1.1/linux-3.0.35.tar.gz
 COMPILER_ARCHIVE=/mnt/build-share/toolchains/aosp-arm-gcc49-0390252.tar.gz
 mkdir -p "$BUILD_ROOT" /mnt/build-share/logs "$ARTIFACT_ROOT"
-python3 - "$KERNEL_ARCHIVE" "$COMPILER_ARCHIVE" <<'PY'
+python3 - "$KERNEL_ARCHIVE" "$COMPILER_ARCHIVE" "$KERNEL_LOCK" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
 lock = json.loads(Path('/mnt/port/source-lock.json').read_text())
 for filename, expected in [
-    (sys.argv[1], lock['kernel']['member_sha256']),
+    (sys.argv[1], lock[sys.argv[3]]['member_sha256']),
     (sys.argv[2], lock['cross_compiler']['archive_sha256']),
 ]:
     h = hashlib.sha256()
@@ -121,7 +129,7 @@ kernel_release=$(cat "$OUTPUT_ROOT/include/config/kernel.release")
 cp "$OUTPUT_ROOT/include/config/kernel.release" "$ARTIFACT_ROOT/kernel.release"
 rm -f "$module_stage/lib/modules/$kernel_release/build" "$module_stage/lib/modules/$kernel_release/source"
 tar -czf "$ARTIFACT_ROOT/modules.tar.gz" -C "$module_stage" lib
-python3 - "$PROFILE" "$ARTIFACT_ROOT" "${patch_files[@]}" <<'PY'
+python3 - "$PROFILE" "$ARTIFACT_ROOT" "${patch_files[@]}" "$MODEL" <<'PY'
 import hashlib, json, datetime
 import sys
 from pathlib import Path
@@ -133,6 +141,7 @@ for name in ['uImage', 'zImage', 'kernel.config', 'kernel.release', 'Module.symv
 result = {
     'compiled_at_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
     'profile': sys.argv[1],
+    'model': sys.argv[4],
     'kcflags': '-fno-pic -fno-pie',
     'source_lock': json.loads(Path('/mnt/port/source-lock.json').read_text()),
     'artifacts': files,

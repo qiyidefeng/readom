@@ -33,7 +33,7 @@ by `tools/tests/test_doc_pairs.py`.
 start reading, and the two things easy to get wrong — `../boot/` (the boot chain), `../device/`
 (the device tree), `../installer/` (the on-device installer), `../patches/` (the AOSP and kernel
 patches), `../tools/` (build and check scripts). Those five are in Chinese only. `../config/` has
-none: each of its five files says in its own opening lines what it is and who reads it, and an
+none: each of its configuration files says in its own opening lines what it is and who reads it, and an
 index on top of that would be one layer too many.
 
 ## Design records (`design/`)

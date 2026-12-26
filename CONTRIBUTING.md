@@ -40,6 +40,7 @@ python3 /mnt/port/tools/export-aosp-images.py --output /mnt/build-share/<导出�
 
 | 变量 | 默认 | 什么时候要给 |
 |---|---|---|
+| `PW3_KERNEL_MODEL` | `pw3` | 设成 `pw2` 时，内核构建、AOSP 产品（`device/amazon/pw2`）和启动/导出脚本都选 Kindle Paperwhite 2（256 MB 低内存配置）。同一个值要传给 `build-kernel.sh`、`run-aosp-build-job.sh` 和 `boot/build_entry.py` |
 | `PW3_AOSP_INSTALLCLEAN` | `0` | 改了 `device/amazon/pw3` 下任何 `.mk` 之后必须是 `1`：不再安装的模块会把文件留在暂存树里，被打进镜像。没带它而 `.mk` 变了，构建会在进 chroot 之前停下 |
 | `PW3_BUILD_VARIANT` | `userdebug` | 发行用 `user` |
 | `PW3_RELEASE_KEY_DIR` | 无 | `user` 构建必须给，是构建 chroot 里的路径；不能在源码树或共享构建目录之内 |
@@ -47,6 +48,8 @@ python3 /mnt/port/tools/export-aosp-images.py --output /mnt/build-share/<导出�
 | `PW3_BUILD_DATETIME` | 当前时间 | 要重建某个发行版的 `build.prop` 和指纹时，传它的发行说明里记的值 |
 
 还没做到的：一条命令复现的构建，以及在 Linux 主机上构建。
+
+PW2 的构建把 `PW3_KERNEL_MODEL=pw2` 放进环境：内核从 5.12.2.2 的源码包编到 `android-core-kernel-pw2`，AOSP 产品是 `pw2-userdebug`/`pw2-user`，低内存属性、128 MB zram 和 LMK 下限都在 `device/amazon/pw3/` 的共享树里按这个变量选择。PW2 目前只在 QEMU 模拟上验证，真机验证还没做。
 
 ## 测试
 

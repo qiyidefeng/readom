@@ -32,6 +32,7 @@ struct dd_profile {
     const char *user_mount;      /* the stock mount of the user FAT */
     const char *wifi_board;      /* stock path of the Wi-Fi calibration */
     const char *wifi_firmware;   /* stock path of the Wi-Fi firmware */
+    const char *waveform_file;   /* path of the waveform inside the device archive */
     /* The stock kernel itself, as /proc/version and uname report it. The
      * handover calls that kernel's own pm_test_show and L2 cache functions and
      * checks their bodies byte for byte (boot/handoff/native-handoff.h), so
@@ -42,6 +43,7 @@ struct dd_profile {
     const char *kernel_version;  /* uname -v: the build number, date and time */
 };
 extern const struct dd_profile dd_pw3_5_16_2_1_1;
+extern const struct dd_profile dd_pw2_5_12_2_2;
 
 /* What the build fixes. */
 struct dd_build {

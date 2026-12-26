@@ -52,7 +52,7 @@ What this table means for this project, by group:
 | Group | Models | What it means here |
 |---|---|---|
 | **A: the same kernel (3.0.35)** | Voyage, Oasis 1 | The source-level measurements of section 6: the Oasis 1's kernel source is **byte for byte the PW3's**; the Voyage's differs, but all 79 Android patches of the time apply, and Amazon itself states that the Voyage and the PW3 use **the same defconfig**. What is left is the panel parameters, the device differences in PMIC, front light and touch, the handover profile, and measuring again. **The Voyage is the best second model**: the same configuration, the same resolution (1072x1448), the same memory (512 MB). The Oasis 1 uses another defconfig (duet, a 2G/2G split), so the handover's private page table needs changing, and its Wi-Fi is a Broadcom chip whose driver has to be found elsewhere (sections 6 and 7) |
-| **A-: the same kernel, not enough memory** | Paperwhite 2, Kindle 7 | The kernel is the same, but 256 MB does not hold this Android (512 MB here already needs zram). It could be built; the experience is not this project's aim |
+| **A-: the same kernel, not enough memory** | Paperwhite 2, Kindle 7 | The kernel is the same, but there is only 256 MB. The Paperwhite 2 has been source-ported and verified in QEMU emulation (section 8); Kindle 7 has a smaller screen and has not been started |
 | **B: 3.10.53** | Kindle 8 | One kernel relanding, plus redoing the interface for 600x800 (density, text sizes and margins all have to be recomputed) |
 | **C: 4.1.15** | Oasis 2, Paperwhite 4, Kindle 10, Oasis 3 | One kernel relanding buys four models, on better hardware that Amazon is still updating (which means watching the firmware for the jailbreak). **The largest long-term gain** |
 | **D: MediaTek, 4.9 and later** | Paperwhite 5, Kindle 11, Scribe, Paperwhite 6, Colorsoft | Not an i.MX EPDC. The display layer (gralloc, the composer, the waveform interface) would be rewritten against MediaTek's EPD driver -- that is redoing it, not porting it |
@@ -251,6 +251,7 @@ So the fragment is split by "which question it answers":
 | `config/android-core.config` | What this Android requires of **any** kernel (binder, ashmem, cgroups, SELinux, filesystems...) | 144 |
 | `config/models/pw3.config` | The facts about this PW3: a 3G/1G split so 16 bits of randomisation, an AR6003 so the ath6kl firmware policy, a kernel calling itself `-lab126-pw3-android81` | 3 |
 | `config/models/duet.config` | The facts about this Oasis 1: a 2G/2G split so 8 bits, no ath6kl so off, calling itself `-lab126-duet-android81` | 3 |
+| `config/models/pw2.config` | The facts about this Paperwhite 2: the same 3G/1G split so 16 bits, ath6kl on, the PW2 waveform path, calling itself `-lab126-pw2-android81` | 4 |
 
 None of these fragments **touches** VMSPLIT or PAGE_OFFSET; those follow the defconfig -- one thing less to change when porting.
 
@@ -384,3 +385,15 @@ holds depends on the stock module loading into this project's kernel, which has 
 
 What `config/models/duet.config` records is this conclusion, not a string of "enable brcmfmac" options --
 the configuration could be written, but it would enable a driver that does not build, and that is hiding the problem inside the build.
+
+## 8. Paperwhite 2: a 256 MB low-memory source port (2026-12-18)
+
+The Paperwhite 2 (6th generation, 2013, Pinot/wario) shares the i.MX6SL and Linux 3.0.35 with the PW3, but has 256 MB of RAM and a 758x1024, 212 ppi panel. The source tree now selects it as a model:
+
+- Kernel: `PW3_KERNEL_MODEL=pw2` selects the 5.12.2.2 source archive and `config/models/pw2.config`, with the kernel named `-lab126-pw2-android81`; patch `0404` adds the E60 panel mode and PW2 waveform firmware path to the EPDC driver.
+- Boot: `boot/profiles/pw2-5.12.2.2.json` carries the stock kernel version string, stock function hashes and the 256 MB physical plan; the handover, device data, launcher helper and installer screens select their firmware path, hashes and 758x1024 layout by model.
+- Display: `device/amazon/pw3/epdc/DeviceModel.h` selects 758x1024, 212 ppi and `/system/usr/share/pw2` from `READOM_DEVICE_MODEL`; the sleep pictures, screen layout and "Starting Android" picture each have a PW2 version.
+- Low memory: `device/amazon/pw2/pw2.mk` selects the 4m/1m/4m heap growth parameters, a 64 MB heap growth limit, the 128 MB heap size property (`dalvik.vm.heapsize=128m`), 16m/128m dex2oat limits, 212 dpi and the tvdpi resource bucket; `fstab.pw2-swap` halves zram to 128 MB; a framework overlay sets the LMK absolute floor to 32 MB.
+- Build: `tools/build-kernel.sh`, `run-aosp-build-job.sh`, `build-aosp-system.sh`, `export-aosp-images.py` and the kernel hardware exporter select the product directory, source lock and private waveform name from `PW3_KERNEL_MODEL`, with the PW3 still the default.
+
+Scope of verification: Android 8.1 was booted in QEMU's PW2 (`imx6sl-wario,board=pinot`, 256 MB RAM) with the adapted kernel, initrd and `system.img`, and the home screen, browser, 256 MB memory accounting (about 16 MB of compressed zram holding about 53 MB of swap) and LMK not killing applications were checked. Real hardware, the complete installer flow and long-term suspend have not been verified.

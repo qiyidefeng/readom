@@ -24,8 +24,8 @@
 #include "sha256.h"
 #include "pw3_plan.h"
 #include "identity-attrs.h"
-#include "allocation-ranges.h"
 #include "target-lock.h"
+#include "allocation-ranges.h"
 
 #ifndef PWS_PROFILE
 #define PWS_PROFILE 0
@@ -155,7 +155,7 @@ static int allocate_owned(struct store *s,unsigned int order)
         live_pages+=1u<<order;
         address=page_to_phys(page);
         if(address<(unsigned long)PHYS_OFFSET ||
-           address>(unsigned long)PHYS_OFFSET+512u*1024u*1024u-bytes) {
+           address>(unsigned long)PHYS_OFFSET+TARGET_RAM_BYTES-bytes) {
             __free_pages(page,order);live_pages-=1u<<order;return -ERANGE;
         }
         if(pws_allocation_allowed(PHYS_OFFSET,TARGET_FOOTPRINT_END,
@@ -409,7 +409,7 @@ static int prepare(struct store *s)
     __asm__ volatile("mrc p15,0,%0,c2,c0,2":"=r"(ttbcr));
     pa=ttbr&~16383u;
     if(ttbcr || ((ttbr&0x3fff)!=0 && (ttbr&0x3fff)!=0x59) ||
-       pa<(u32)PHYS_OFFSET || pa>(u32)PHYS_OFFSET+512u*1024u*1024u-16384u ||
+       pa<(u32)PHYS_OFFSET || pa>(u32)PHYS_OFFSET+TARGET_RAM_BYTES-16384u ||
        !pfn_valid(pa>>PAGE_SHIFT) || !pfn_valid((pa+16383)>>PAGE_SHIFT)) {
         preempt_enable();rc=-EOPNOTSUPP;goto fail;
     }
@@ -529,8 +529,8 @@ static int __init stage_init(void)
     BUILD_BUG_ON(TARGET_IDENTITY_LIMIT>(unsigned int)MODULES_VADDR);
     if(!PWS_PROFILE)return -EOPNOTSUPP;
 #if PWS_PROFILE == 1
-    if(strcmp(u->release,"3.0.35-lab126") ||
-       strcmp(u->version,"#8 PREEMPT Tue Aug 1 12:49:59 UTC 2023") ||
+    if(strcmp(u->release,TARGET_STOCK_KERNEL_RELEASE) ||
+       strcmp(u->version,TARGET_STOCK_KERNEL_VERSION) ||
        strcmp(u->machine,"armv7l") || PHYS_OFFSET!=0x80000000)return -ENOEXEC;
 #elif PWS_PROFILE == 2
     if(!strstr(u->release,"-pw3-core-smoke") || PHYS_OFFSET!=0x60000000)return -ENOEXEC;

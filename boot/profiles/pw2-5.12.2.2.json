@@ -1,0 +1,74 @@
+{
+  "description": "Kindle Paperwhite 2 (Pinot/Wario, machine 4091) on stock firmware 5.12.2.2: the stock kernel the handoff module loads into, and the physical plan of the 256 MB jump",
+  "model": "pw2",
+  "supported_zh": "Kindle Paperwhite 2（第 6 代，2013 年款），固件 5.12.2.2",
+  "supported_en": "Kindle Paperwhite (6th generation, 2013), firmware 5.12.2.2",
+  "supported_why": "what the E101 screen tells someone whose Kindle this build refuses (installer/screens/render_screens.py). Amazon's own name for the model, not this project's board name: the person reading it knows what they bought. The generation, the year and the firmware are all there because the model number on the back is shared between the 2013 and 2015 Paperwhites",
+  "module_profile": 1,
+  "machine": 4091,
+  "boot_ram_base": "0x80000000",
+  "identity_limit": "0xbf000000",
+  "identity_limit_why": "the upper bound of the one-to-one region of the page table the handoff runs under, which the module builds in the half this kernel leaves to user space. PAGE_OFFSET (0xc0000000) and PHYS_OFFSET (0x80000000) differ, so the kernel's lowmem mapping is not one to one and a window has to be made",
+  "cmdline_base": "log_pos_goal=0x8fff0000 console=ttymxc0,115200 ro ip=off quiet video=mxcepdcfb:E60,bpp=8,x_mem=3M",
+  "cmdline_base_why": "the stock PW2 command line without root= and rootwait (devicedata.c checks the running system's against it); the console, the EPDC's E60 panel mode and the log position stay as stock has them",
+  "waveform_file": "firmware/image/epdc/pw2/waveform.pw2.gz",
+  "stock_kernel_release": "3.0.35-lab126",
+  "stock_kernel_version": "#2 PREEMPT Fri Dec 3 04:41:57 UTC 2021",
+  "stock_kernel_why": "the stock kernel firmware 5.12.2.2 ships, as /proc/version and uname report it. The handover runs that kernel's own pm_test_show and L2 cache functions and checks their bodies against stock_functions, so another build of it cannot be used; devicedata.c refuses it as another firmware and the screen says so (E101) rather than leaving someone to restart and tap again for ever",
+  "ram": [
+    [
+      "0x80000000",
+      "0x10000000"
+    ]
+  ],
+  "forbidden": [
+    [
+      "0x88000000",
+      "0x08000000"
+    ]
+  ],
+  "forbidden_why": "payload destinations stay in the low 128 MiB of the PW2's 256 MiB, below anything the stock system may still have in use above it",
+  "atag_kinds": [
+    "0x54410001",
+    "0x54410002",
+    "0x54410007",
+    "0x54410009",
+    "0x5441000b",
+    "0x5441000d",
+    "0x5441000f",
+    "0x54420005"
+  ],
+  "device_archive_max": 12582912,
+  "footprint_profile": "pw2",
+  "module_kernel_source": "/home/builder/pw3-build/linux-stock-pw2",
+  "module_kernel_output": "/home/builder/pw3-build/out-stock-pw2",
+  "stock_functions": {
+    "pm_test_show": {
+      "bytes": 124,
+      "sha256": "1f97d27563ff72f3cd24fcc68af0b8982fc32daa63e00197c90c455d824a1e30"
+    },
+    "l2x0_flush_all": {
+      "bytes": 116,
+      "sha256": "6f2b0f282abc1d8dcd3048d0e60fd9733909984292a0b7a2f441cc0a84458519"
+    },
+    "l2x0_disable": {
+      "bytes": 124,
+      "sha256": "51f9a0ccb4694e26afe8adba83456a94b1151cf80541c5c86968db2d14b0bef1"
+    },
+    "l2x0_inv_all": {
+      "bytes": 152,
+      "sha256": "2711557b12356672d5def38db7a47e6fccbef6ab3ff5bc8b1623bf32dd31482e"
+    }
+  },
+  "stock_functions_source": "function bodies of the stock 5.12.2.2 kernel (raw decompressed image sha256 8f218b4b906163d20fc3fbd3640691a824ea8a1bf4eef6461c3f594358d8b4a3; firmware uImage sha256 42030e17d89cd7bff8ce0e4a3d4272c5af9394a71b3e038e1a374105f9dca38f), checked against the addresses /proc/kallsyms reports and against the bytes in physical memory of a running stock kernel; only their sizes and hashes are kept",
+  "stock_files": {
+    "init": {
+      "sha256": "da5f565c80748791963cb822314d31038117696339e90931f547071a910df94a",
+      "bytes": 1325
+    },
+    "eips": {
+      "sha256": "4049e4a2c5e5d4bbca80cfe46310079b761da6027c30f35b9ce04b16b263ad23",
+      "bytes": 57008
+    }
+  }
+}
